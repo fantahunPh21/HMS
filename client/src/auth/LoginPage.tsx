@@ -1,0 +1,121 @@
+import { useState, type FormEvent } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { Button, Input, Alert, Typography } from 'antd';
+import { UserOutlined, LockOutlined, LoginOutlined } from '@ant-design/icons';
+import { login } from '../api/auth';
+import { ApiError } from '../lib/api';
+import { useAuth } from './AuthContext';
+
+const { Title, Text } = Typography;
+
+export function LoginPage() {
+  const { session, login: setSession } = useAuth();
+  const navigate = useNavigate();
+  const [staffId, setStaffId] = useState('');
+  const [pin, setPin] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  if (session) {
+    return (
+      <div className="login-page">
+        <div className="login-card">
+          <div className="login-badge" aria-hidden="true">
+            H
+          </div>
+          <Title level={2} style={{ margin: 0, color: 'var(--color-primary-dark)' }}>
+            HMS
+          </Title>
+          <Text type="secondary" className="login-subtitle" style={{ display: 'block', marginTop: 8 }}>
+            Signed in as {session.name} ({session.role}).
+          </Text>
+          <Button
+            type="primary"
+            onClick={() => navigate('/dashboard')}
+            style={{ marginTop: 16 }}
+            block
+          >
+            Go to Dashboard
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  async function handleSubmit(e: FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setIsSubmitting(true);
+    try {
+      const newSession = await login(staffId, pin);
+      setSession(newSession);
+      navigate('/registration');
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Login failed');
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
+  return (
+    <div className="login-page">
+      <div className="login-card">
+        <div className="login-badge" aria-hidden="true">
+          H
+        </div>
+        <h1 style={{ margin: '0 0 4px', fontSize: '1.4rem', color: 'var(--color-primary-dark)' }}>
+          HMS Login
+        </h1>
+        <p className="login-subtitle">Hospital Management System — Offline-First</p>
+        
+        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+          <div>
+            <label htmlFor="staff-id" style={{ display: 'block', marginBottom: 4, fontWeight: 600, fontSize: '0.85rem' }}>
+              Staff ID
+            </label>
+            <Input
+              id="staff-id"
+              prefix={<UserOutlined style={{ color: '#94a3b8' }} />}
+              placeholder="e.g. STF-1 or doc-1"
+              value={staffId}
+              onChange={(e) => setStaffId(e.target.value)}
+              autoComplete="username"
+              required
+              size="large"
+            />
+          </div>
+          <div>
+            <label htmlFor="pin" style={{ display: 'block', marginBottom: 4, fontWeight: 600, fontSize: '0.85rem' }}>
+              PIN
+            </label>
+            <Input.Password
+              id="pin"
+              prefix={<LockOutlined style={{ color: '#94a3b8' }} />}
+              placeholder="Enter numeric PIN"
+              inputMode="numeric"
+              value={pin}
+              onChange={(e) => setPin(e.target.value)}
+              autoComplete="current-password"
+              required
+              size="large"
+            />
+          </div>
+          {error && <Alert message={error} type="error" showIcon role="alert" style={{ textAlign: 'left' }} />}
+          <Button
+            type="primary"
+            htmlType="submit"
+            loading={isSubmitting}
+            disabled={isSubmitting}
+            icon={<span aria-hidden="true"><LoginOutlined /></span>}
+            aria-label="Sign in"
+            size="large"
+            block
+            style={{ marginTop: 4 }}
+          >
+            {isSubmitting ? 'Signing in…' : 'Sign in'}
+          </Button>
+        </form>
+      </div>
+    </div>
+  );
+}

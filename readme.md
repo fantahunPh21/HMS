@@ -1,0 +1,38 @@
+# HMS — Hospital Management System
+
+Offline-first Hospital Management System for a primary hospital in Ethiopia. React PWA client (writes to IndexedDB first), Node/Express API, PostgreSQL, custom sync layer, JWT + PIN-switch auth. See [`docs/HMS_Development_Implementation_Guide.md`](docs/HMS_Development_Implementation_Guide.md) for full architecture, schema, and the 3-phase/12-week build order.
+
+## Getting Started
+
+```bash
+git clone <repo-url> hms && cd hms
+npm install              # installs all workspaces
+cp .env.example .env     # set DB connection, JWT secret
+npm run migrate          # creates tables
+npm run seed             # loads sample master data
+npm run dev              # starts API + client in watch mode
+```
+
+Requires Node.js 20+ and a running PostgreSQL instance (see `.env.example`).
+
+## Structure
+
+```
+hms/
+  client/       React PWA (Vite + TS) — Registration, OPD, IPD, Lab, Pharmacy, Billing, Reports
+  server/       Node/Express API (TS), one module per Blueprint module
+  server/sync/  Offline-sync endpoint and conflict-resolution logic
+  shared/       Shared types/constants (ID formats, roles, payer categories)
+  migrations/   Knex database migrations + seeds
+  docs/         Implementation guide, Business Blueprint, Project Plan
+```
+
+## Scripts
+
+| Command | Does |
+|---|---|
+| `npm run dev` | Runs server + client concurrently in watch mode |
+| `npm run build` | Builds shared, server, client in order |
+| `npm run migrate` / `npm run migrate:rollback` | Apply / roll back database migrations |
+| `npm run seed` | Loads sample master data |
+| `npm run lint` / `npm run typecheck` / `npm run test` | Run across all workspaces |
