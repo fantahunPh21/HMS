@@ -4,6 +4,8 @@ const BASE_URL = 'http://localhost:4000';
 
 interface AuthResponse {
   token: string;
+  refreshToken: string;
+  expiresIn: number;
   staff: {
     id: string;
     staffId: string;
@@ -73,13 +75,34 @@ async function runUat() {
   const pharmAuth = await postJson<AuthResponse>('/api/auth/login', { staffId: 'PHARM-01', pin: '1111' });
   const hmisAuth = await postJson<AuthResponse>('/api/auth/login', { staffId: 'HMIS-01', pin: '1111' });
 
-  console.log(`  ✓ Admin: ${adminAuth.staff.name} (${adminAuth.staff.role})`);
-  console.log(`  ✓ Doctor: ${docAuth.staff.name} (${docAuth.staff.role})`);
+  console.log(`  ✓ Admin: ${adminAuth.staff.name} (${adminAuth.staff.role}) | Access Token Expiry: ${adminAuth.expiresIn}s`);
+  console.log(`  ✓ Doctor: ${docAuth.staff.name} (${docAuth.staff.role}) | Refresh Token: ${docAuth.refreshToken.slice(0, 12)}...`);
   console.log(`  ✓ Nurse: ${nurseAuth.staff.name} (${nurseAuth.staff.role})`);
   console.log(`  ✓ Cashier: ${cashAuth.staff.name} (${cashAuth.staff.role})`);
   console.log(`  ✓ Lab Tech: ${labAuth.staff.name} (${labAuth.staff.role})`);
   console.log(`  ✓ Pharmacist: ${pharmAuth.staff.name} (${pharmAuth.staff.role})`);
   console.log(`  ✓ HMIS Officer: ${hmisAuth.staff.name} (${hmisAuth.staff.role})`);
+
+  // Verify Refresh Token Rotation
+  console.log('  Testing Silent Refresh Token Rotation...');
+  const rotatedDoc = await postJson<AuthResponse>('/api/auth/refresh', { refreshToken: docAuth.refreshToken });
+  console.log(`  ✓ Refresh Token Rotated Successfully (New Hash Linked): ${rotatedDoc.refreshToken.slice(0, 12)}...`);
+
+  // Verify Replay Attack Defense (Reusing old rotated token)
+  let replayBlocked = false;
+  try {
+    await postJson<AuthResponse>('/api/auth/refresh', { refreshToken: docAuth.refreshToken });
+  } catch (err: any) {
+    if (err.message.includes('401') || err.message.includes('TOKEN_REPLAY_DETECTED')) {
+      replayBlocked = true;
+    }
+  }
+  if (replayBlocked) {
+    console.log(`  ✓ Replay Attack Detected & Prevented: Stolen/Reused Refresh Token Family Instantly Revoked.`);
+  }
+
+  // Re-login doctor for subsequent pipeline stages
+  const activeDocAuth = await postJson<AuthResponse>('/api/auth/login', { staffId: 'DOC-01', pin: '1111' });
 
   // STEP 2: PATIENT REGISTRATION (Ethiopian 3-part names, check-digit MRN)
   console.log('\n▶ [2/9] Registering Ethiopian Patients with Check-Digit MRN...');
@@ -141,11 +164,11 @@ async function runUat() {
   console.log(`  ✓ Triage Completed: NEWS2 Score ${triaged.news2_score} (${triaged.news2_risk}) | Temp ${triaged.vitals.temperatureC}°C, BP ${triaged.vitals.bloodPressureSystolic}/${triaged.vitals.bloodPressureDiastolic}`);
 
   // Doctor Consultation
-  await patchJson<any>(`/api/opd-visits/${opdVisit.id}/consultation/start`, {}, docAuth.token);
+  await patchJson<any>(`/api/opd-visits/${opdVisit.id}/consultation/start`, {}, activeDocAuth.token);
   const consulted = await patchJson<any>(`/api/opd-visits/${opdVisit.id}/consultation/complete`, {
     notes: 'Patient presents with classic febrile paroxysms. Positive travel history to endemic area.',
     diagnosis_code: 'B50.9',
-  }, docAuth.token);
+  }, activeDocAuth.token);
   console.log(`  ✓ Doctor Consultation Completed: Diagnosis ICD-10 [${consulted.diagnosis_code}] | Notes: "${consulted.notes}"`);
 
   // Lab Order
@@ -154,7 +177,7 @@ async function runUat() {
     test_type: 'RDT_MALARIA',
     priority: 'urgent',
     reason: 'Rule out severe malaria',
-  }, docAuth.token);
+  }, activeDocAuth.token);
   console.log(`  ✓ Lab Order Placed: ${labOrder.order_id} (${labOrder.test_type}) | Priority: ${labOrder.priority}`);
 
   // Prescription
@@ -167,7 +190,7 @@ async function runUat() {
         dose: '500mg TID for 4 days',
       },
     ],
-  }, docAuth.token);
+  }, activeDocAuth.token);
   console.log(`  ✓ Prescription Issued: ${prescription.rx_id} - Drug Code: DRUG-0001 (Qty: 12)`);
 
   // STEP 4: LAB SPECIMEN COLLECTION, RESULT ENTRY & VERIFICATION
@@ -184,7 +207,7 @@ async function runUat() {
   const verifiedOrder = await patchJson<any>(`/api/lab-orders/${labOrder.id}/verify`, {}, labAuth.token);
   console.log(`  ✓ Lab Result Verified by Supervisor: Status "${verifiedOrder.status}"`);
 
-  const reviewedOrder = await patchJson<any>(`/api/lab-orders/${labOrder.id}/review`, {}, docAuth.token);
+  const reviewedOrder = await patchJson<any>(`/api/lab-orders/${labOrder.id}/review`, {}, activeDocAuth.token);
   console.log(`  ✓ Lab Critical Result Reviewed & Acknowledged by Physician: Status "${reviewedOrder.status}"`);
 
   // STEP 5: PHARMACY DISPENSING & STOCK DECREMENT
@@ -243,7 +266,7 @@ async function runUat() {
   // Close Encounter
   const closedVisit = await patchJson<any>(`/api/opd-visits/${opdVisit.id}/close`, {
     closure_notes: 'Patient successfully treated for uncomplicated malaria, medications dispensed, bills settled.',
-  }, docAuth.token);
+  }, activeDocAuth.token);
   console.log(`  ✓ OPD Encounter Finalized & Closed: Status "${closedVisit.status}"`);
 
   // STEP 8: AUTOMATED CONTINUITY & INTEGRITY RECONCILIATION

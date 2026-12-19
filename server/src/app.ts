@@ -1,4 +1,5 @@
 import cors from 'cors';
+import cookieParser from 'cookie-parser';
 import express, { type Express } from 'express';
 import { syncRouter } from '../sync/routes.js';
 import { admissionsRouter } from './modules/admissions/routes.js';
@@ -24,7 +25,8 @@ import { continuityRouter } from './modules/continuity/routes.js';
 export function createApp(): Express {
   const app = express();
 
-  app.use(cors());
+  app.use(cors({ origin: true, credentials: true }));
+  app.use(cookieParser());
   app.use(express.json());
 
   app.get('/api/health', (_req, res) => {
