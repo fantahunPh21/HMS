@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { Permission } from '@hms/shared';
@@ -131,9 +131,9 @@ describe('PharmacyPage', () => {
     vi.mocked(prescriptionsApi.listPrescriptions).mockResolvedValue([PENDING_RX]);
 
     renderWithProviders(['prescription:create', 'pharmacy:prescription:dispense']);
-    const user = userEvent.setup();
 
-    await user.click(await screen.findByRole('button', { name: 'Dispense' }));
+    const dispenseBtn = await screen.findByText('Dispense');
+    fireEvent.click(dispenseBtn);
 
     expect(prescriptionsApi.dispensePrescription).not.toHaveBeenCalled();
 

@@ -12,6 +12,24 @@ import type { Knex } from 'knex';
  * bed master data through a screen.
  */
 export async function seed(knex: Knex): Promise<void> {
+  if (await knex.schema.hasTable('refunds')) await knex('refunds').del();
+  if (await knex.schema.hasTable('payments')) await knex('payments').del();
+  if (await knex.schema.hasTable('invoices')) await knex('invoices').del();
+  if (await knex.schema.hasTable('charges')) await knex('charges').del();
+  if (await knex.schema.hasTable('cashier_shifts')) await knex('cashier_shifts').del();
+  if (await knex.schema.hasTable('tasks')) await knex('tasks').del();
+  if (await knex.schema.hasTable('outbox_events')) await knex('outbox_events').del();
+  if (await knex.schema.hasTable('hmis_exports')) await knex('hmis_exports').del();
+  if (await knex.schema.hasTable('encounter_events')) await knex('encounter_events').del();
+  if (await knex.schema.hasTable('prescriptions')) await knex('prescriptions').del();
+  if (await knex.schema.hasTable('lab_orders')) await knex('lab_orders').del();
+  if (await knex.schema.hasTable('opd_visits')) await knex('opd_visits').del();
+  if (await knex.schema.hasTable('referrals')) await knex('referrals').del();
+  if (await knex.schema.hasTable('bed_stays')) await knex('bed_stays').del();
+  if (await knex.schema.hasTable('admission_orders')) await knex('admission_orders').del();
+  if (await knex.schema.hasTable('admissions')) await knex('admissions').del();
+  if (await knex.schema.hasTable('beds')) await knex('beds').del();
+
   await knex('microbiology_cultures').del();
   await knex('specimen_events').del();
   await knex('specimen_tracking').del();
@@ -26,8 +44,6 @@ export async function seed(knex: Knex): Promise<void> {
   await knex('indents').del();
   await knex('pharmacy_stores').del();
   await knex('inventory_items').del();
-  await knex('admissions').del();
-  await knex('beds').del();
   await knex('departments').del();
 
   const departments = await knex('departments')

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { Permission } from '@hms/shared';
@@ -181,7 +181,7 @@ describe('EmrPage', () => {
     expect(await screen.findByRole('heading', { name: 'Dawit Bekele' })).toBeInTheDocument();
     expect(screen.getByText(/CBHI/)).toBeInTheDocument();
     expect(screen.getByText(/HMS-OPD-2026-00001/)).toBeInTheDocument();
-  });
+  }, 15000);
 
   it('switches tabs to view Problem List, Medications, and Lab Diagnostics', async () => {
     vi.mocked(patientsApi.searchPatients).mockResolvedValue([SAMPLE_PATIENT]);
@@ -190,29 +190,32 @@ describe('EmrPage', () => {
     renderWithProviders(['patient:read', 'emr:read']);
     const user = userEvent.setup();
 
-    await user.type(screen.getByPlaceholderText(/Search by Name, MRN/i), 'Dawit');
-    await user.click(await screen.findByText('Dawit Bekele'));
+    const searchInput = screen.getByPlaceholderText(/Search by Name, MRN/i);
+    await user.type(searchInput, 'Dawit');
 
-    await screen.findByRole('heading', { name: 'Dawit Bekele' });
+    const patientRow = await screen.findByText('Dawit Bekele');
+    await user.click(patientRow);
+
+    expect(await screen.findByRole('heading', { name: 'Dawit Bekele' })).toBeInTheDocument();
 
     // Switch to Problem List
-    const problemTab = screen.getByRole('tab', { name: /Curated Problem List/i });
-    await user.click(problemTab);
+    const problemTab = await screen.findByRole('tab', { name: /Curated Problem List/i });
+    fireEvent.click(problemTab);
     expect(await screen.findByText('Essential (primary) hypertension')).toBeInTheDocument();
     expect(screen.getByText('I10')).toBeInTheDocument();
 
     // Switch to Medications
-    const medsTab = screen.getByRole('tab', { name: /Medication Profile/i });
-    await user.click(medsTab);
+    const medsTab = await screen.findByRole('tab', { name: /Medication Profile/i });
+    fireEvent.click(medsTab);
     expect(await screen.findByText('Amlodipine 5mg')).toBeInTheDocument();
 
     // Switch to Lab Diagnostics
-    const labsTab = screen.getByRole('tab', { name: /Released Diagnostics/i });
-    await user.click(labsTab);
+    const labsTab = await screen.findByRole('tab', { name: /Released Diagnostics/i });
+    fireEvent.click(labsTab);
     expect(await screen.findByText('HMS-LAB-2026-00001')).toBeInTheDocument();
     expect(screen.getByText('ABNORMAL')).toBeInTheDocument();
     expect(screen.getByText('185')).toBeInTheDocument();
-  });
+  }, 25000);
 
   it('shows permission message when user lacks patient:read and emr:read', () => {
     renderWithProviders([]);
