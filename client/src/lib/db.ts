@@ -29,6 +29,8 @@ export interface SyncQueueEntry {
   recordId: string;
   payload: unknown;
   queuedAt: string;
+  /** Who made the change. Missing only on entries queued before this was recorded. */
+  authorStaffId?: string;
   status: SyncApplyStatus | 'pending';
   lastError?: string;
 }

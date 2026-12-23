@@ -118,7 +118,7 @@ function DispensingTab() {
             updated_at: new Date().toISOString(),
           });
         },
-        session!.token,
+        session!,
       );
     },
     onSuccess: () => {
@@ -285,7 +285,7 @@ function PrescriptionIntakeForm({
           };
           await db.prescriptions.put(localRx);
         },
-        session!.token,
+        session!,
       );
     },
     onSuccess: () => {

@@ -33,6 +33,7 @@ describe('offline write + sync engine', () => {
           updated_at: '2026-01-01T00:00:00.000Z',
         });
       },
+      { staffId: 'S1' },
       // No token passed — proves the local write never depends on being
       // able to reach the network (guide Section 7).
     );
@@ -68,6 +69,7 @@ describe('offline write + sync engine', () => {
       payload: { full_name: 'Sync Me' },
       queuedAt: '2026-01-01T00:00:00.000Z',
       status: 'pending',
+      authorStaffId: 'S1',
     });
 
     vi.mocked(apiRequest).mockResolvedValue({
@@ -81,12 +83,12 @@ describe('offline write + sync engine', () => {
       ],
     });
 
-    await triggerSync('fake-token');
+    await triggerSync({ token: 'fake-token', staffId: 'S1' });
 
     expect(apiRequest).toHaveBeenCalledWith('/api/sync', {
       method: 'POST',
       body: {
-        entries: [{ table: 'patients', action: 'create', recordId: 'p2', payload: { full_name: 'Sync Me' } }],
+        entries: [{ table: 'patients', action: 'create', recordId: 'p2', payload: { full_name: 'Sync Me' }, authorStaffId: 'S1' }],
       },
       token: 'fake-token',
     });
@@ -116,6 +118,7 @@ describe('offline write + sync engine', () => {
       payload: {},
       queuedAt: '2026-01-01T00:00:00.000Z',
       status: 'pending',
+      authorStaffId: 'S1',
     });
 
     vi.mocked(apiRequest).mockResolvedValue({
@@ -129,7 +132,7 @@ describe('offline write + sync engine', () => {
       ],
     });
 
-    await triggerSync('fake-token');
+    await triggerSync({ token: 'fake-token', staffId: 'S1' });
 
     const queued = await db.syncQueue.toArray();
     expect(queued).toHaveLength(1);
@@ -140,7 +143,34 @@ describe('offline write + sync engine', () => {
   });
 
   it('does nothing when the queue is empty', async () => {
-    await triggerSync('fake-token');
+    await triggerSync({ token: 'fake-token', staffId: 'S1' });
     expect(apiRequest).not.toHaveBeenCalled();
+  });
+
+  it('sends only the signed-in user\u2019s entries and holds anything that depends on another\u2019s', async () => {
+    await db.syncQueue.clear();
+    const entry = (recordId: string, authorStaffId: string, payload: unknown = {}) => ({
+      table: 'prescriptions' as const,
+      action: 'create' as const,
+      recordId,
+      payload,
+      queuedAt: '2026-01-01T00:00:00.000Z',
+      status: 'pending' as const,
+      authorStaffId,
+    });
+    await db.syncQueue.bulkAdd([
+      entry('a', 'OTHER'),
+      entry('a', 'S1'),
+      entry('b', 'S1', { visit_id: 'a' }),
+      entry('c', 'S1'),
+    ]);
+    vi.mocked(apiRequest).mockResolvedValue({ results: [{ status: 'applied', recordId: 'c' }] });
+
+    await triggerSync({ token: 'fake-token', staffId: 'S1' });
+
+    expect(vi.mocked(apiRequest).mock.calls[0]![1]).toMatchObject({
+      body: { entries: [{ recordId: 'c', authorStaffId: 'S1' }] },
+    });
+    expect((await db.syncQueue.toArray()).map((q) => q.recordId)).toEqual(['a', 'a', 'b']);
   });
 });

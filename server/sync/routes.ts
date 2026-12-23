@@ -179,6 +179,12 @@ syncRouter.post('/', requireAuth, async (req, res, next) => {
     const body = req.body as SyncPushRequest;
     const results: SyncApplyResult[] = [];
 
+    // Refuse the whole batch, so the client keeps every entry queued for its real author.
+    if (body.entries.some((e) => e.authorStaffId && e.authorStaffId !== req.user!.staffId)) {
+      res.status(409).json({ error: 'Queued changes belong to a different staff member' });
+      return;
+    }
+
     // Sequential, not parallel: preserves causal order within a batch (e.g.
     // a visit created earlier in the same push that a later prescription
     // references) and keeps stock-decrement/version updates race-free.

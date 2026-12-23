@@ -234,4 +234,24 @@ describe('Sync API', () => {
       .send({ entries: [{ table: 'patients', action: 'create', recordId: randomUUID(), payload: {} }] });
     expect(res.status).toBe(401);
   });
+
+  it('refuses a batch queued by a different staff member', async () => {
+    const recordId = randomUUID();
+    const res = await request(app)
+      .post('/api/sync')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        entries: [
+          {
+            table: 'patients',
+            action: 'create',
+            recordId,
+            payload: { full_name: 'Wrong Author Patient' },
+            authorStaffId: 'SOMEONE-ELSE',
+          },
+        ],
+      });
+
+    expect(res.status).toBe(409);
+  });
 });

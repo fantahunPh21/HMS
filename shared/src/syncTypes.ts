@@ -26,6 +26,8 @@ export interface SyncPushEntry {
   recordId: string;
   /** Action-specific payload, e.g. CreatePatientInput for a patients `create`, Vitals for an opd_visits `vitals`. */
   payload: unknown;
+  /** Staff ID of whoever made the change. The server refuses a push made under anyone else's token. */
+  authorStaffId?: string;
 }
 
 export interface SyncPushRequest {
