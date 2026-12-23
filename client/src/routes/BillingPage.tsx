@@ -186,7 +186,7 @@ function InvoiceDraftForm({
       async () => {
         await db.invoices.put(localInv);
       },
-      session?.token,
+      session!,
     );
 
     onCreated(localInv);
@@ -381,7 +381,7 @@ export function BillingPage() {
           });
         }
       },
-      session?.token,
+      session!,
     );
 
     setLocalInvoices(await db.invoices.toArray());

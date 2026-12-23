@@ -90,7 +90,8 @@ export const prescriptionsService = {
 
   async dispense(id: string, actorId: string) {
     return db.transaction(async (trx) => {
-      const prescription = await trx('prescriptions').where({ id }).first();
+      // Row lock: a concurrent dispense waits here, then sees status 'dispensed'.
+      const prescription = await trx('prescriptions').where({ id }).forUpdate().first();
       if (!prescription) return undefined;
       if (prescription.status === 'dispensed') {
         throw new AlreadyDispensedError();

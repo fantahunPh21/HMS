@@ -28,6 +28,37 @@ async function applyResult(entry: SyncQueueEntry, result: SyncApplyResult): Prom
   await db.syncQueue.update(entry.queueId!, { status: result.status, lastError: result.reason });
 }
 
+/**
+ * Picks the pending entries this user may push. Another user's entries wait
+ * until they sign in, and so does anything that depends on a waiting record.
+ */
+async function selectOwnEntries(staffId: string): Promise<SyncQueueEntry[]> {
+  const pending = await db.syncQueue.where('status').equals('pending').sortBy('queueId');
+  const waiting = new Set<string>();
+  const own: SyncQueueEntry[] = [];
+
+  for (const entry of pending) {
+    if (!entry.authorStaffId) {
+      // Never guess an author: keep it for manual review.
+      await db.syncQueue.update(entry.queueId!, {
+        status: 'rejected',
+        lastError: 'No recorded author; review and re-enter this change',
+      });
+      waiting.add(entry.recordId);
+      continue;
+    }
+    const payload = JSON.stringify(entry.payload) ?? '';
+    const dependsOnWaiting =
+      waiting.has(entry.recordId) || [...waiting].some((id) => payload.includes(`"${id}"`));
+    if (entry.authorStaffId !== staffId || dependsOnWaiting) {
+      waiting.add(entry.recordId);
+      continue;
+    }
+    own.push(entry);
+  }
+  return own;
+}
+
 let isSyncing = false;
 
 /**
@@ -36,12 +67,18 @@ let isSyncing = false;
  * right after queuing a new write) — a concurrent call while one is already
  * running is a no-op.
  */
-export async function triggerSync(token: string): Promise<void> {
+export async function triggerSync({
+  token,
+  staffId,
+}: {
+  token: string;
+  staffId: string;
+}): Promise<void> {
   if (isSyncing) return;
   isSyncing = true;
 
   try {
-    const pending = await db.syncQueue.where('status').equals('pending').sortBy('queueId');
+    const pending = await selectOwnEntries(staffId);
     if (pending.length === 0) return;
 
     const body: SyncPushRequest = {
@@ -50,6 +87,7 @@ export async function triggerSync(token: string): Promise<void> {
         action: entry.action,
         recordId: entry.recordId,
         payload: entry.payload,
+        authorStaffId: entry.authorStaffId,
       })),
     };
 
