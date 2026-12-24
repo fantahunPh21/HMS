@@ -99,8 +99,8 @@ export interface PatientSearchQuery {
 }
 
 export class SuspectedDuplicatePatientError extends Error {
-  public matches: any[];
-  constructor(matches: any[]) {
+  public matches: unknown[];
+  constructor(matches: unknown[]) {
     super(`Possible duplicate patient(s) found. Review matches or provide an override reason.`);
     this.name = 'SuspectedDuplicatePatientError';
     this.matches = matches;
@@ -694,7 +694,7 @@ export const patientsService = {
     return db('patient_immunizations').where({ patient_id: patientId, is_deleted: false }).orderBy('administered_at', 'desc');
   },
 
-  async addImmunization(patientId: string, input: any, actorId: string): Promise<ImmunizationRecord> {
+  async addImmunization(patientId: string, input: Partial<ImmunizationRecord>, actorId: string): Promise<ImmunizationRecord> {
     const [record] = await db('patient_immunizations')
       .insert({
         patient_id: patientId,
@@ -716,7 +716,7 @@ export const patientsService = {
     return db('patient_past_history').where({ patient_id: patientId, is_deleted: false }).orderBy('created_at', 'desc');
   },
 
-  async addPastHistory(patientId: string, input: any, actorId: string): Promise<PastHistoryItem> {
+  async addPastHistory(patientId: string, input: Partial<PastHistoryItem>, actorId: string): Promise<PastHistoryItem> {
     const [item] = await db('patient_past_history')
       .insert({
         patient_id: patientId,
@@ -735,7 +735,7 @@ export const patientsService = {
     return db('patient_care_alerts').where({ patient_id: patientId, is_active: true }).orderBy('created_at', 'desc');
   },
 
-  async addCareAlert(patientId: string, input: any): Promise<CareAlert> {
+  async addCareAlert(patientId: string, input: Partial<CareAlert>): Promise<CareAlert> {
     const [alert] = await db('patient_care_alerts')
       .insert({
         patient_id: patientId,

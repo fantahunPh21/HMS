@@ -7,6 +7,9 @@ import type {
   PastHistoryItem,
   CareAlert,
   MergeSafeguardResult,
+  MedicationProfileItem,
+  LabDiagnosticEntry,
+  LongitudinalVitalsPoint,
 } from '@hms/shared';
 import { apiRequest } from '../lib/api';
 
@@ -19,6 +22,9 @@ export type {
   PastHistoryItem,
   CareAlert,
   MergeSafeguardResult,
+  MedicationProfileItem,
+  LabDiagnosticEntry,
+  LongitudinalVitalsPoint,
 };
 
 export async function getPatientEmr(token: string, patientId: string): Promise<PatientEmrRecord> {

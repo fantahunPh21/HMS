@@ -129,4 +129,75 @@ export const referralsService = {
       return getByIdWith(trx, id);
     });
   },
+
+  async listFacilities() {
+    return db('referral_facilities').orderBy('name');
+  },
+
+  async createFacility(
+    input: { name: string; facility_type?: string; phone?: string; address?: string },
+    actorId: string,
+  ) {
+    return db.transaction(async (trx) => {
+      const [created] = await trx('referral_facilities')
+        .insert({
+          name: input.name.trim(),
+          facility_type: input.facility_type?.trim() || 'Hospital',
+          phone: input.phone?.trim() || null,
+          address: input.address?.trim() || null,
+          active: true,
+        })
+        .returning('*');
+
+      await recordAuditLog(
+        { userId: actorId, tableName: 'referral_facilities', recordId: created.id, action: 'create' },
+        trx,
+      );
+
+      return created;
+    });
+  },
+
+  async updateFacility(
+    id: string,
+    patch: { name?: string; facility_type?: string; phone?: string | null; address?: string | null; active?: boolean },
+    actorId: string,
+  ) {
+    const changes: Record<string, unknown> = { updated_at: db.fn.now() };
+    if (patch.name !== undefined) changes.name = patch.name.trim();
+    if (patch.facility_type !== undefined) changes.facility_type = patch.facility_type.trim();
+    if (patch.phone !== undefined) changes.phone = patch.phone ? patch.phone.trim() : null;
+    if (patch.address !== undefined) changes.address = patch.address ? patch.address.trim() : null;
+    if (patch.active !== undefined) changes.active = Boolean(patch.active);
+
+    return db.transaction(async (trx) => {
+      const [updated] = await trx('referral_facilities')
+        .where({ id })
+        .update(changes)
+        .returning('*');
+
+      if (!updated) return null;
+
+      await recordAuditLog(
+        { userId: actorId, tableName: 'referral_facilities', recordId: id, action: 'update' },
+        trx,
+      );
+
+      return updated;
+    });
+  },
+
+  async deleteFacility(id: string, actorId: string) {
+    return db.transaction(async (trx) => {
+      const count = await trx('referral_facilities').where({ id }).del();
+      if (!count) return false;
+
+      await recordAuditLog(
+        { userId: actorId, tableName: 'referral_facilities', recordId: id, action: 'delete' },
+        trx,
+      );
+
+      return true;
+    });
+  },
 };

@@ -114,7 +114,7 @@ export interface LabDiagnosticEntry {
   order_id: string;
   source: 'opd' | 'ipd';
   test_type: string;
-  status: 'ordered' | 'sample_collected' | 'analyzing' | 'resulted' | 'verified';
+  status: 'ordered' | 'sample_collected' | 'analyzing' | 'resulted' | 'verified' | 'reviewed';
   released: boolean;
   result: string | null;
   reference_range?: string | null;

@@ -18,7 +18,9 @@ opdVisitsRouter.get('/', requireAuth, requirePermission('opd:visit:read'), async
     res.json(
       await opdVisitsService.listQueue(
         typeof status === 'string' ? status : undefined,
-        typeof queue_type === 'string' ? (queue_type as any) : undefined,
+        typeof queue_type === 'string'
+          ? (queue_type as Parameters<typeof opdVisitsService.listQueue>[1])
+          : undefined,
       ),
     );
   } catch (err) {

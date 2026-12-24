@@ -48,15 +48,19 @@ describe('App', () => {
     expect(screen.getByRole('status')).toBeInTheDocument();
   });
 
-  it('shows the nav menu once signed in', () => {
+  it('shows the nav menu once signed in', async () => {
     renderApp(NURSE_SESSION);
+    const user = userEvent.setup();
 
     expect(screen.getByRole('link', { name: 'Dashboard' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Registration' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Referrals' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'EMR' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Billing' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'User menu' }));
+    expect(await screen.findByText('Sign out')).toBeInTheDocument();
+    expect(screen.getByText('Edit profile')).toBeInTheDocument();
   });
 
   it('switches the active user via the PIN quick-switch modal without a full re-login', async () => {
@@ -67,7 +71,8 @@ describe('App', () => {
     renderApp(NURSE_SESSION, { switchUser });
     const user = userEvent.setup();
 
-    await user.click(screen.getByRole('button', { name: 'Switch user' }));
+    await user.click(screen.getByRole('button', { name: 'User menu' }));
+    await user.click(await screen.findByText('Switch user'));
     expect(screen.getByRole('dialog', { name: 'Switch user' })).toBeInTheDocument();
 
     await user.type(screen.getByLabelText('Staff ID'), 'STF-2');
@@ -85,7 +90,8 @@ describe('App', () => {
     renderApp(NURSE_SESSION);
     const user = userEvent.setup();
 
-    await user.click(screen.getByRole('button', { name: 'Switch user' }));
+    await user.click(screen.getByRole('button', { name: 'User menu' }));
+    await user.click(await screen.findByText('Switch user'));
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
 
     expect(screen.queryByRole('dialog', { name: 'Switch user' })).not.toBeInTheDocument();

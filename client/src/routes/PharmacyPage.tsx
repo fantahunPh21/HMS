@@ -567,7 +567,7 @@ function StockBatchesTab() {
           dataSource={batches}
           columns={columns}
           rowKey="id"
-          pagination={{ pageSize: 8 }}
+          pagination={{ pageSize: 8, placement: ['bottomEnd'], showSizeChanger: false }}
           loading={batchesQuery.isLoading}
         />
       </Card>
@@ -955,7 +955,7 @@ function ExpiryDashboardTab() {
         <Table
           dataSource={batches}
           rowKey="id"
-          pagination={{ pageSize: 8 }}
+          pagination={{ pageSize: 8, placement: ['bottomEnd'], showSizeChanger: false }}
           columns={[
             { title: 'Item Code', dataIndex: 'item_code', key: 'item_code' },
             { title: 'Item Name', dataIndex: 'item_name', key: 'item_name' },

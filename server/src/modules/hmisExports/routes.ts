@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import { Router, type NextFunction, type Request, type Response } from 'express';
 import type { CreateHmisExportInput } from '@hms/shared';
 import { requireAuth, requirePermission } from '../../middleware/auth.js';
 import { hmisExportsService, InvalidPeriodError } from './service.js';
@@ -71,7 +71,7 @@ hmisExportsRouter.post(
   },
 );
 
-const handleApprove = async (req: any, res: any, next: any) => {
+const handleApprove = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const updated = await hmisExportsService.approveExport(req.params.id!, req.user!.id);
     res.json(updated);

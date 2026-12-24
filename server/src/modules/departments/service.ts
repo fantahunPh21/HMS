@@ -29,4 +29,26 @@ export const departmentsService = {
   async list() {
     return db('departments').orderBy('name').limit(50);
   },
+
+  async update(id: string, patch: Partial<CreateDepartmentInput>, actorId: string) {
+    const changes: Partial<CreateDepartmentInput> = {};
+    if (patch.name !== undefined) changes.name = patch.name.trim();
+    if (patch.type !== undefined) changes.type = patch.type;
+
+    return db.transaction(async (trx) => {
+      const [department] = await trx('departments')
+        .where({ id })
+        .update(changes)
+        .returning('*');
+
+      if (!department) return undefined;
+
+      await recordAuditLog(
+        { userId: actorId, tableName: 'departments', recordId: id, action: 'update' },
+        trx,
+      );
+
+      return department;
+    });
+  },
 };

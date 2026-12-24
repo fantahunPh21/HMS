@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Badge } from 'antd';
 import { db } from '../lib/db';
+import { useI18n } from '../i18n/I18nContext';
 
 /**
  * Shows staff whether they're working online or offline, how many records
@@ -9,6 +10,7 @@ import { db } from '../lib/db';
  * will never auto-retry) per guide Section 7.
  */
 export function SyncStatusIndicator() {
+  const { t } = useI18n();
   const [isOnline, setIsOnline] = useState(navigator.onLine);
   const [pendingCount, setPendingCount] = useState(0);
   const [needsReviewCount, setNeedsReviewCount] = useState(0);
@@ -47,10 +49,10 @@ export function SyncStatusIndicator() {
   return (
     <div role="status" aria-live="polite" className={`sync-status${isOnline ? '' : ' offline'}`}>
       <Badge status={isOnline ? 'success' : 'error'} />
-      <span>{isOnline ? 'Online' : 'Offline'}</span>
-      {pendingCount > 0 && <span> — {pendingCount} record(s) queued</span>}
+      <span>{isOnline ? t('sync.online') : t('sync.offline')}</span>
+      {pendingCount > 0 && <span> — {pendingCount} {t('sync.queued')}</span>}
       {needsReviewCount > 0 && (
-        <span className="sync-needs-review"> — {needsReviewCount} need review</span>
+        <span className="sync-needs-review"> — {needsReviewCount} {t('sync.needReview')}</span>
       )}
     </div>
   );

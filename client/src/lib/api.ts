@@ -118,6 +118,7 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
     res.status === 401 &&
     !skipAutoRefresh &&
     path !== '/api/auth/login' &&
+    path !== '/api/auth/quick-switch' &&
     path !== '/api/auth/refresh' &&
     path !== '/api/auth/logout'
   ) {

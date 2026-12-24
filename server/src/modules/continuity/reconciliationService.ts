@@ -2,12 +2,12 @@ import type { IntegrityAnomaly, ReconciliationReport } from '@hms/shared';
 import { db } from '../../db/knex.js';
 
 export const reconciliationService = {
-  async runFullReconciliation(): Promise<ReconciliationReport & { metrics?: any }> {
+  async runFullReconciliation(): Promise<ReconciliationReport & { metrics?: Record<string, number> }> {
     const anomalies: IntegrityAnomaly[] = [];
 
     // 1. Check orders with no charges (Billing leakage)
     const hasChargesTable = await db.schema.hasTable('charges');
-    let unbilledDispensesCount = 0;
+    const unbilledDispensesCount = 0;
     let unresultedOrdersCount = 0;
 
     if (hasChargesTable) {

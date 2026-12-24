@@ -122,11 +122,15 @@ describe('IpdPage', () => {
     vi.mocked(admissionsApi.listInpatientMedOrders).mockResolvedValue([]);
     vi.mocked(admissionsApi.listMarAdministrations).mockResolvedValue([]);
     vi.mocked(admissionsApi.getDischargeClearance).mockResolvedValue({
+      admission_id: 'adm1',
       can_discharge: true,
-      pending_orders: [],
-      unreviewed_critical_labs: [],
-      undispensed_discharge_meds: [],
-      unsettled_bills: [],
+      pending_critical_lab_count: 0,
+      pending_lab_orders_count: 0,
+      undispensed_discharge_meds_count: 0,
+      unsettled_balance: 0,
+      is_financial_cleared: true,
+      nurse_checklist_completed: true,
+      blocking_reasons: [],
     });
     vi.mocked(admissionsApi.listWardHandovers).mockResolvedValue([]);
     vi.mocked(admissionsApi.getAdmissionTimeline).mockResolvedValue({

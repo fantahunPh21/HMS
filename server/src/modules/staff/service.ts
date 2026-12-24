@@ -39,8 +39,13 @@ const PUBLIC_COLUMNS = [
  */
 export const staffService = {
   async create(input: CreateStaffInput, actorId: string) {
-    const { pin, ...rest } = input;
-    const row = { ...rest, ...(pin ? { pin_hash: await hashPin(pin) } : {}) };
+    const row = {
+      staff_id: input.staff_id,
+      name: input.name,
+      role: input.role,
+      ...(input.department_id !== undefined ? { department_id: input.department_id } : {}),
+      ...(input.pin ? { pin_hash: await hashPin(input.pin) } : {}),
+    };
 
     return db.transaction(async (trx) => {
       const [staff] = await trx('staff').insert(row).returning(PUBLIC_COLUMNS);
@@ -63,8 +68,13 @@ export const staffService = {
   },
 
   async update(id: string, patch: UpdateStaffInput, actorId: string) {
-    const { pin, ...rest } = patch;
-    const changes = { ...rest, ...(pin ? { pin_hash: await hashPin(pin) } : {}) };
+    const changes: Record<string, unknown> = {
+      ...(patch.name !== undefined ? { name: patch.name } : {}),
+      ...(patch.role !== undefined ? { role: patch.role } : {}),
+      ...(patch.department_id !== undefined ? { department_id: patch.department_id } : {}),
+      ...(patch.active !== undefined ? { active: patch.active } : {}),
+      ...(patch.pin ? { pin_hash: await hashPin(patch.pin) } : {}),
+    };
 
     return db.transaction(async (trx) => {
       const [staff] = await trx('staff')
@@ -73,6 +83,13 @@ export const staffService = {
         .returning(PUBLIC_COLUMNS);
 
       if (!staff) return undefined;
+
+      if (patch.active === false) {
+        await trx('staff_refresh_tokens')
+          .where({ staff_id: id })
+          .whereNull('revoked_at')
+          .update({ revoked_at: trx.fn.now(), updated_at: trx.fn.now() });
+      }
 
       await recordAuditLog(
         { userId: actorId, tableName: 'staff', recordId: id, action: 'update' },

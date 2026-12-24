@@ -61,6 +61,7 @@ import {
   type MergeSafeguardResult,
 } from '../api/emr';
 import { StatusBadge } from '../components/StatusBadge';
+import { reviewResult } from '../api/labOrders';
 import { ApiError } from '../lib/api';
 import { ICD10_CODES } from '@hms/shared';
 
@@ -81,6 +82,16 @@ const ENCOUNTER_TONES: Record<string, string> = {
 export function EmrPage() {
   const { session, permissions } = useAuth();
   const queryClient = useQueryClient();
+
+  const reviewLabMutation = useMutation({
+    mutationFn: (orderId: string) => reviewResult(session!.token, orderId),
+    onSuccess: () => {
+      message.success('Lab result marked as reviewed');
+      void queryClient.invalidateQueries({ queryKey: ['emr', selectedPatientId] });
+      void queryClient.invalidateQueries({ queryKey: ['opd-visits'] });
+    },
+    onError: (err) => message.error(err instanceof ApiError ? err.message : 'Failed to review lab result'),
+  });
 
   if (!permissions.includes('patient:read') && !permissions.includes('emr:read')) {
     return (
@@ -825,6 +836,31 @@ export function EmrPage() {
                             dataIndex: 'instrument_name',
                             key: 'instrument_name',
                             render: (inst: string) => inst || 'Manual / Bench',
+                          },
+                          {
+                            title: 'Status',
+                            dataIndex: 'status',
+                            key: 'status',
+                            render: (s: string) => <StatusBadge status={s} />,
+                          },
+                          {
+                            title: 'Review',
+                            key: 'review',
+                            render: (_: unknown, r: LabDiagnosticEntry) =>
+                              (r.status === 'verified' || r.status === 'resulted') &&
+                              permissions.includes('lab:order:read') ? (
+                                <Button
+                                  size="small"
+                                  type={r.critical ? 'primary' : 'default'}
+                                  danger={Boolean(r.critical)}
+                                  loading={reviewLabMutation.isPending}
+                                  onClick={() => reviewLabMutation.mutate(r.id)}
+                                >
+                                  Mark Reviewed
+                                </Button>
+                              ) : r.status === 'reviewed' ? (
+                                <Tag color="success">Reviewed</Tag>
+                              ) : null,
                           },
                         ]}
                       />

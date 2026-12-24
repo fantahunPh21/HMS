@@ -52,3 +52,46 @@ export async function updateReferralStatus(
     token,
   });
 }
+
+export interface ReferralFacility {
+  id: string;
+  name: string;
+  facility_type: string;
+  phone: string | null;
+  address: string | null;
+  active: boolean;
+}
+
+export async function listReferralFacilities(token: string): Promise<ReferralFacility[]> {
+  return apiRequest<ReferralFacility[]>('/api/referrals/facilities', { token });
+}
+
+export async function createReferralFacility(
+  token: string,
+  input: { name: string; facility_type?: string; phone?: string; address?: string },
+): Promise<ReferralFacility> {
+  return apiRequest<ReferralFacility>('/api/referrals/facilities', {
+    method: 'POST',
+    body: input,
+    token,
+  });
+}
+
+export async function updateReferralFacility(
+  token: string,
+  id: string,
+  patch: { name?: string; facility_type?: string; phone?: string | null; address?: string | null; active?: boolean },
+): Promise<ReferralFacility> {
+  return apiRequest<ReferralFacility>(`/api/referrals/facilities/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: patch,
+    token,
+  });
+}
+
+export async function deleteReferralFacility(token: string, id: string): Promise<{ success: boolean }> {
+  return apiRequest<{ success: boolean }>(`/api/referrals/facilities/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+    token,
+  });
+}

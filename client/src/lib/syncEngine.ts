@@ -18,7 +18,12 @@ function dexieTableFor(table: SyncPushEntry['table']) {
 async function applyResult(entry: SyncQueueEntry, result: SyncApplyResult): Promise<void> {
   if (result.status === 'applied') {
     if (result.record) {
-      await dexieTableFor(entry.table).update(entry.recordId, result.record as object);
+      await dexieTableFor(entry.table).update(entry.recordId, {
+        ...(result.record as object),
+        ...(entry.table === 'invoices' ? { sync_status: 'synced' } : {}),
+      });
+    } else if (entry.table === 'invoices') {
+      await db.invoices.update(entry.recordId, { sync_status: 'synced' });
     }
     await db.syncQueue.delete(entry.queueId!);
     return;
@@ -98,7 +103,13 @@ export async function triggerSync({
     });
 
     for (let i = 0; i < pending.length; i++) {
-      await applyResult(pending[i]!, response.results[i]!);
+      const result = response.results?.[i];
+      if (!result) continue;
+      await applyResult(pending[i]!, result);
+    }
+
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('hms:sync-complete'));
     }
   } catch {
     // Network/server error — leave the queue untouched, the next trigger

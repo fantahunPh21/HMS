@@ -120,7 +120,7 @@ describe('BillingPage', () => {
 
     expect(invoicesApi.payInvoice).not.toHaveBeenCalled();
 
-    expect(await screen.findByText('paid', {}, { timeout: 5000 })).toBeInTheDocument();
+    expect(await screen.findByText('paid')).toBeInTheDocument();
 
     const [queued] = await db.syncQueue.toArray();
     expect(queued).toMatchObject({ table: 'invoices', action: 'pay', recordId: 'inv1', status: 'pending' });
@@ -140,7 +140,7 @@ describe('BillingPage', () => {
     renderWithProviders(['billing:invoice:read', 'billing:invoice:update']);
     const user = userEvent.setup();
 
-    const adjustBtn = await screen.findByRole('button', { name: 'Adjust amount' });
+    const adjustBtn = await screen.findByRole('button', { name: 'Adjust amount' }, { timeout: 5000 });
     expect(adjustBtn).toBeInTheDocument();
     await user.click(adjustBtn);
 

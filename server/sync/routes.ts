@@ -176,7 +176,12 @@ async function applyEntry(entry: SyncPushEntry, actorId: string, role: Role): Pr
 
 syncRouter.post('/', requireAuth, async (req, res, next) => {
   try {
-    const body = req.body as SyncPushRequest;
+    const body = req.body as Partial<SyncPushRequest> | undefined;
+    if (!body || !Array.isArray(body.entries)) {
+      res.status(400).json({ error: 'entries array is required' });
+      return;
+    }
+
     const results: SyncApplyResult[] = [];
 
     // Refuse the whole batch, so the client keeps every entry queued for its real author.

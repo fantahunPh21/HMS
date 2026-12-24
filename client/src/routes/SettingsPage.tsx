@@ -23,10 +23,15 @@ import {
   SettingOutlined,
   SaveOutlined,
   PictureOutlined,
+  HomeOutlined,
+  SendOutlined,
 } from '@ant-design/icons';
 import type { HospitalSettings, UpdateHospitalSettingsInput } from '@hms/shared';
 import { useAuth } from '../auth/AuthContext';
 import { getSettings, updateSettings } from '../api/settings';
+import { WardsAndBedsSettings } from '../components/WardsAndBedsSettings';
+import { ReferralFacilitiesSettings } from '../components/ReferralFacilitiesSettings';
+import { ServiceFeesSettings } from '../components/ServiceFeesSettings';
 import { ApiError } from '../lib/api';
 
 const { Title, Text, Paragraph } = Typography;
@@ -297,7 +302,7 @@ export function SettingsPage() {
       children: (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
           <Row gutter={[16, 16]}>
-            <Col xs={24} md={12}>
+            <Col xs={24} md={6}>
               <label htmlFor="setting-currency" style={{ display: 'block', fontWeight: 600, marginBottom: 4 }}>
                 Currency Code *
               </label>
@@ -310,12 +315,29 @@ export function SettingsPage() {
                 required
               />
               <Text type="secondary" style={{ fontSize: '0.8rem' }}>
-                Default standard currency symbol used across invoices and receipts.
+                Currency used on invoices &amp; receipts.
               </Text>
             </Col>
-            <Col xs={24} md={12}>
+            <Col xs={24} md={6}>
+              <label htmlFor="setting-registration-fee" style={{ display: 'block', fontWeight: 600, marginBottom: 4 }}>
+                Registration / Card Fee
+              </label>
+              <InputNumber
+                id="setting-registration-fee"
+                min={0}
+                step={5}
+                style={{ width: '100%' }}
+                value={form.registration_fee ?? 50}
+                onChange={(val) => handleChange('registration_fee', val ?? 0)}
+                size="large"
+              />
+              <Text type="secondary" style={{ fontSize: '0.8rem' }}>
+                Default new patient / card fee.
+              </Text>
+            </Col>
+            <Col xs={24} md={6}>
               <label htmlFor="setting-consultation-fee" style={{ display: 'block', fontWeight: 600, marginBottom: 4 }}>
-                Default OPD Consultation Fee (ETB) *
+                OPD Consultation Fee *
               </label>
               <InputNumber
                 id="setting-consultation-fee"
@@ -327,10 +349,29 @@ export function SettingsPage() {
                 size="large"
               />
               <Text type="secondary" style={{ fontSize: '0.8rem' }}>
-                Standard base consultation charge automatically populated in invoice drafts.
+                Base outpatient consultation fee.
+              </Text>
+            </Col>
+            <Col xs={24} md={6}>
+              <label htmlFor="setting-default-lab-fee" style={{ display: 'block', fontWeight: 600, marginBottom: 4 }}>
+                Default Lab Test Fee
+              </label>
+              <InputNumber
+                id="setting-default-lab-fee"
+                min={0}
+                step={5}
+                style={{ width: '100%' }}
+                value={form.default_lab_fee ?? 100}
+                onChange={(val) => handleChange('default_lab_fee', val ?? 0)}
+                size="large"
+              />
+              <Text type="secondary" style={{ fontSize: '0.8rem' }}>
+                Fallback price if test is unlisted below.
               </Text>
             </Col>
           </Row>
+
+          <ServiceFeesSettings currencyCode={form.currency_code ?? 'ETB'} />
         </div>
       ),
     },
@@ -420,6 +461,24 @@ export function SettingsPage() {
           </Row>
         </div>
       ),
+    },
+    {
+      key: 'wards-beds',
+      label: (
+        <span>
+          <HomeOutlined /> Wards &amp; Beds
+        </span>
+      ),
+      children: <WardsAndBedsSettings />,
+    },
+    {
+      key: 'referral-facilities',
+      label: (
+        <span>
+          <SendOutlined /> Referral Facilities
+        </span>
+      ),
+      children: <ReferralFacilitiesSettings />,
     },
   ];
 
