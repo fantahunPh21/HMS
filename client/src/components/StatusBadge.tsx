@@ -1,4 +1,6 @@
 import { Tag } from 'antd';
+import { useI18n } from '../i18n/I18nContext';
+import { translations, type TranslationKey } from '../i18n/translations';
 
 const STATUS_COLORS: Record<string, string> = {
   registered: 'default',
@@ -35,11 +37,25 @@ const STATUS_COLORS: Record<string, string> = {
 
 
 export function StatusBadge({ status }: { status: string }) {
+  const { t } = useI18n();
   const color = STATUS_COLORS[status] || 'default';
+  const key = `status.${status}` as TranslationKey;
+  const label = key in translations.en ? t(key) : status.replace(/_/g, ' ');
   return (
-    <span className={`status status-${status}`}>
-      <Tag color={color} style={{ margin: 0, textTransform: 'uppercase', fontWeight: 600, fontSize: '0.75rem' }}>
-        {status.replace('_', ' ')}
+    <span className={`status-wrapper status-${status}`}>
+      <Tag
+        color={color}
+        style={{
+          margin: 0,
+          textTransform: 'uppercase',
+          fontWeight: 600,
+          fontSize: '0.72rem',
+          letterSpacing: '0.03em',
+          borderRadius: 9999,
+          paddingInline: 10,
+        }}
+      >
+        {label}
       </Tag>
     </span>
   );

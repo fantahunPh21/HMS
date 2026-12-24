@@ -23,6 +23,13 @@ export const env = {
   databaseUrl: required('DATABASE_URL'),
   jwtSecret: required('JWT_SECRET'),
   jwtExpiresIn: process.env.JWT_EXPIRES_IN ?? '15m',
+  corsOrigins: (
+    process.env.CORS_ORIGIN ??
+    'http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173'
+  )
+    .split(',')
+    .map((o) => o.trim())
+    .filter(Boolean),
 } as const;
 
 export const isProduction = env.nodeEnv === 'production';

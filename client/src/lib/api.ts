@@ -39,6 +39,7 @@ async function performSilentRefresh(): Promise<string | null> {
       }
 
       const parsedSession = rawSession ? JSON.parse(rawSession) : null;
+      // Sent once by sessions saved before the token moved to the cookie only.
       const refreshToken = parsedSession?.refreshToken;
 
       const res = await fetch(`${API_BASE_URL}/api/auth/refresh`, {
@@ -60,11 +61,8 @@ async function performSilentRefresh(): Promise<string | null> {
 
       const data = await res.json();
       if (data?.token && parsedSession) {
-        const updatedSession = {
-          ...parsedSession,
-          token: data.token,
-          refreshToken: data.refreshToken || parsedSession.refreshToken,
-        };
+        const { refreshToken: _legacy, ...rest } = parsedSession;
+        const updatedSession = { ...rest, token: data.token };
         try {
           localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(updatedSession));
         } catch {
@@ -118,6 +116,7 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
     res.status === 401 &&
     !skipAutoRefresh &&
     path !== '/api/auth/login' &&
+    path !== '/api/auth/quick-switch' &&
     path !== '/api/auth/refresh' &&
     path !== '/api/auth/logout'
   ) {

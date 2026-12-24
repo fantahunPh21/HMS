@@ -13,24 +13,26 @@ const PERIODIC_SYNC_INTERVAL_MS = 30_000;
 export function useOfflineSync(): void {
   const { session } = useAuth();
   const token = session?.token;
+  const staffId = session?.staffId;
 
   useEffect(() => {
-    if (!token) return;
+    if (!token || !staffId) return;
+    const author = { token, staffId };
 
-    void triggerSync(token);
+    void triggerSync(author);
 
     function handleOnline() {
-      void triggerSync(token!);
+      void triggerSync(author);
     }
     window.addEventListener('online', handleOnline);
 
     const interval = setInterval(() => {
-      if (navigator.onLine) void triggerSync(token!);
+      if (navigator.onLine) void triggerSync(author);
     }, PERIODIC_SYNC_INTERVAL_MS);
 
     return () => {
       window.removeEventListener('online', handleOnline);
       clearInterval(interval);
     };
-  }, [token]);
+  }, [token, staffId]);
 }

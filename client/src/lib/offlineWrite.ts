@@ -18,7 +18,7 @@ function dexieTableFor(table: SyncTableName) {
 /**
  * Writes/patches the local record and enqueues a sync entry in one Dexie
  * transaction, then returns — never blocks on the network (guide Section 7).
- * If `token` is given and the browser is currently online, a sync push is
+ * If `author.token` is given and the browser is currently online, a sync push is
  * kicked off in the background right away, without waiting for it here.
  */
 export async function queueWrite(
@@ -27,7 +27,7 @@ export async function queueWrite(
   recordId: string,
   payload: unknown,
   applyLocally: () => Promise<void>,
-  token?: string,
+  author: { staffId: string; token?: string },
 ): Promise<void> {
   await db.transaction('rw', [dexieTableFor(table), db.syncQueue], async () => {
     await applyLocally();
@@ -38,11 +38,13 @@ export async function queueWrite(
       payload,
       queuedAt: new Date().toISOString(),
       status: 'pending',
+      authorStaffId: author.staffId,
     });
   });
 
+  const { token, staffId } = author;
   if (token && navigator.onLine) {
-    void triggerSync(token);
+    void triggerSync({ token, staffId });
   }
 }
 

@@ -1,3 +1,4 @@
+import { isTransientError } from './transient.js';
 import { Router } from 'express';
 import type { Vitals, Permission, Role, SyncApplyResult, SyncPushEntry, SyncPushRequest, SyncPushResponse, SyncTableName } from '@hms/shared';
 import { DEFAULT_ROLE_PERMISSIONS } from '@hms/shared';
@@ -81,6 +82,11 @@ async function dispatch(entry: SyncPushEntry, actorId: string): Promise<unknown>
         return opdVisitsService.updateVitals(entry.recordId, entry.payload as Vitals, actorId);
       }
       if (entry.action === 'consultation') {
+        // Offline, "start" and "complete" arrive as this one entry.
+        const visit = await opdVisitsService.getById(entry.recordId);
+        if (visit?.status === 'waiting_doctor') {
+          await opdVisitsService.startConsultation(entry.recordId, actorId, 'Doctor');
+        }
         return opdVisitsService.updateConsultation(
           entry.recordId,
           entry.payload as ConsultationInput,
@@ -169,6 +175,9 @@ async function applyEntry(entry: SyncPushEntry, actorId: string, role: Role): Pr
     if (err instanceof AlreadyDispensedError || err instanceof AlreadyPaidError) {
       return { table: entry.table, recordId: entry.recordId, status: 'conflict', reason: err.message };
     }
+    if (isTransientError(err)) {
+      return { table: entry.table, recordId: entry.recordId, status: 'retry' };
+    }
     const reason = err instanceof Error ? err.message : 'Unknown error';
     return { table: entry.table, recordId: entry.recordId, status: 'rejected', reason };
   }
@@ -176,14 +185,28 @@ async function applyEntry(entry: SyncPushEntry, actorId: string, role: Role): Pr
 
 syncRouter.post('/', requireAuth, async (req, res, next) => {
   try {
-    const body = req.body as SyncPushRequest;
+    const body = req.body as Partial<SyncPushRequest> | undefined;
+    if (!body || !Array.isArray(body.entries)) {
+      res.status(400).json({ error: 'entries array is required' });
+      return;
+    }
+
     const results: SyncApplyResult[] = [];
+
+    // Refuse the whole batch, so the client keeps every entry queued for its real author.
+    if (body.entries.some((e) => e.authorStaffId && e.authorStaffId !== req.user!.staffId)) {
+      res.status(409).json({ error: 'Queued changes belong to a different staff member' });
+      return;
+    }
 
     // Sequential, not parallel: preserves causal order within a batch (e.g.
     // a visit created earlier in the same push that a later prescription
     // references) and keeps stock-decrement/version updates race-free.
     for (const entry of body.entries) {
-      results.push(await applyEntry(entry, req.user!.id, req.user!.role));
+      const result = await applyEntry(entry, req.user!.id, req.user!.role);
+      results.push(result);
+      // Later entries may depend on this one, so leave them all queued.
+      if (result.status === 'retry') break;
     }
 
     const response: SyncPushResponse = { results };

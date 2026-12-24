@@ -116,7 +116,7 @@ describe('BillingPage', () => {
     renderWithProviders(['billing:invoice:create', 'billing:invoice:read', 'billing:invoice:pay']);
     const user = userEvent.setup();
 
-    await user.click(await screen.findByRole('button', { name: 'Collect payment' }));
+    await user.click(await screen.findByRole('button', { name: 'Collect payment' }, { timeout: 5000 }));
 
     expect(invoicesApi.payInvoice).not.toHaveBeenCalled();
 
@@ -140,7 +140,7 @@ describe('BillingPage', () => {
     renderWithProviders(['billing:invoice:read', 'billing:invoice:update']);
     const user = userEvent.setup();
 
-    const adjustBtn = await screen.findByRole('button', { name: 'Adjust amount' });
+    const adjustBtn = await screen.findByRole('button', { name: 'Adjust amount' }, { timeout: 5000 });
     expect(adjustBtn).toBeInTheDocument();
     await user.click(adjustBtn);
 

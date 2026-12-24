@@ -35,7 +35,7 @@ describe('Sync API', () => {
     expect(first.status).toBe(200);
     expect(first.body.results[0]).toMatchObject({ status: 'applied', recordId: clientId });
     expect(first.body.results[0].record.id).toBe(clientId);
-    expect(first.body.results[0].record.mrn).toMatch(/^HMS-MRN-\d{4}-\d{5}$/);
+    expect(first.body.results[0].record.mrn).toMatch(/^HMS-MRN-\d{4}-\d{5}-\d$/);
 
     // Retried after a dropped connection — same id, must not error or duplicate.
     const retry = await request(app)
@@ -80,7 +80,7 @@ describe('Sync API', () => {
         ],
       });
     expect(vitals.body.results[0].status).toBe('applied');
-    expect(vitals.body.results[0].record.status).toBe('in_consultation');
+    expect(vitals.body.results[0].record.status).toBe('waiting_doctor');
 
     const consultation = await request(app)
       .post('/api/sync')
@@ -96,7 +96,7 @@ describe('Sync API', () => {
         ],
       });
     expect(consultation.body.results[0].status).toBe('applied');
-    expect(consultation.body.results[0].record.status).toBe('completed');
+    expect(consultation.body.results[0].record.status).toBe('consultation_done');
   });
 
   it('flags a double-dispense conflict across two sync pushes and only decrements stock once', async () => {
@@ -233,5 +233,25 @@ describe('Sync API', () => {
       .post('/api/sync')
       .send({ entries: [{ table: 'patients', action: 'create', recordId: randomUUID(), payload: {} }] });
     expect(res.status).toBe(401);
+  });
+
+  it('refuses a batch queued by a different staff member', async () => {
+    const recordId = randomUUID();
+    const res = await request(app)
+      .post('/api/sync')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        entries: [
+          {
+            table: 'patients',
+            action: 'create',
+            recordId,
+            payload: { full_name: 'Wrong Author Patient' },
+            authorStaffId: 'SOMEONE-ELSE',
+          },
+        ],
+      });
+
+    expect(res.status).toBe(409);
   });
 });

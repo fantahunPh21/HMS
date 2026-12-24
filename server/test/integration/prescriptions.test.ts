@@ -122,4 +122,30 @@ describe('Prescriptions API', () => {
       .set('Authorization', `Bearer ${cashierToken}`);
     expect(dispense.status).toBe(403);
   });
+
+  it('deducts stock once when the same prescription is dispensed concurrently', async () => {
+    const stock = async () =>
+      (
+        await request(app)
+          .get('/api/inventory-items?q=DRUG-0002')
+          .set('Authorization', `Bearer ${pharmacistToken}`)
+      ).body[0].stock_qty as number;
+
+    const created = await request(app)
+      .post('/api/prescriptions')
+      .set('Authorization', `Bearer ${doctorToken}`)
+      .send({ visit_id: visitId, items: [{ item_code: 'DRUG-0002', qty: 1, dose: '1 tab OD' }] });
+    const before = await stock();
+
+    const responses = await Promise.all(
+      Array.from({ length: 5 }, () =>
+        request(app)
+          .patch(`/api/prescriptions/${created.body.id}/dispense`)
+          .set('Authorization', `Bearer ${pharmacistToken}`),
+      ),
+    );
+
+    expect(responses.map((r) => r.status).sort()).toEqual([200, 409, 409, 409, 409]);
+    expect(await stock()).toBe(before - 1);
+  });
 });

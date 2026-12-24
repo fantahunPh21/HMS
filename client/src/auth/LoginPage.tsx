@@ -4,12 +4,14 @@ import { Button, Input, Alert, Typography } from 'antd';
 import { UserOutlined, LockOutlined, LoginOutlined } from '@ant-design/icons';
 import { login } from '../api/auth';
 import { ApiError } from '../lib/api';
+import { useI18n } from '../i18n/I18nContext';
 import { useAuth } from './AuthContext';
 
 const { Title, Text } = Typography;
 
 export function LoginPage() {
   const { session, login: setSession } = useAuth();
+  const { t } = useI18n();
   const navigate = useNavigate();
   const [staffId, setStaffId] = useState('');
   const [pin, setPin] = useState('');
@@ -27,7 +29,7 @@ export function LoginPage() {
             HMS
           </Title>
           <Text type="secondary" className="login-subtitle" style={{ display: 'block', marginTop: 8 }}>
-            Signed in as {session.name} ({session.role}).
+            {t('auth.signedInAs')} {session.name} ({session.role}).
           </Text>
           <Button
             type="primary"
@@ -35,7 +37,7 @@ export function LoginPage() {
             style={{ marginTop: 16 }}
             block
           >
-            Go to Dashboard
+            {t('auth.goToDashboard')}
           </Button>
         </div>
       </div>
@@ -51,7 +53,7 @@ export function LoginPage() {
       setSession(newSession);
       navigate('/registration');
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Login failed');
+      setError(err instanceof ApiError ? err.message : t('auth.loginFailed'));
     } finally {
       setIsSubmitting(false);
     }
@@ -64,19 +66,22 @@ export function LoginPage() {
           H
         </div>
         <h1 style={{ margin: '0 0 4px', fontSize: '1.4rem', color: 'var(--color-primary-dark)' }}>
-          HMS Login
+          {t('auth.loginTitle')}
         </h1>
-        <p className="login-subtitle">Hospital Management System — Offline-First</p>
+        <p className="login-subtitle">{t('auth.loginSubtitle')}</p>
         
-        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+        <form
+          onSubmit={handleSubmit}
+          style={{ display: 'flex', flexDirection: 'column', gap: '1rem', textAlign: 'left' }}
+        >
           <div>
             <label htmlFor="staff-id" style={{ display: 'block', marginBottom: 4, fontWeight: 600, fontSize: '0.85rem' }}>
-              Staff ID
+              {t('auth.staffId')}
             </label>
             <Input
               id="staff-id"
               prefix={<UserOutlined style={{ color: '#94a3b8' }} />}
-              placeholder="e.g. STF-1 or doc-1"
+              placeholder={t('auth.staffIdPlaceholder')}
               value={staffId}
               onChange={(e) => setStaffId(e.target.value)}
               autoComplete="username"
@@ -86,12 +91,12 @@ export function LoginPage() {
           </div>
           <div>
             <label htmlFor="pin" style={{ display: 'block', marginBottom: 4, fontWeight: 600, fontSize: '0.85rem' }}>
-              PIN
+              {t('auth.pin')}
             </label>
             <Input.Password
               id="pin"
               prefix={<LockOutlined style={{ color: '#94a3b8' }} />}
-              placeholder="Enter numeric PIN"
+              placeholder={t('auth.pinPlaceholder')}
               inputMode="numeric"
               value={pin}
               onChange={(e) => setPin(e.target.value)}
@@ -107,12 +112,12 @@ export function LoginPage() {
             loading={isSubmitting}
             disabled={isSubmitting}
             icon={<span aria-hidden="true"><LoginOutlined /></span>}
-            aria-label="Sign in"
+            aria-label={t('auth.signIn')}
             size="large"
             block
             style={{ marginTop: 4 }}
           >
-            {isSubmitting ? 'Signing in…' : 'Sign in'}
+            {isSubmitting ? t('auth.signingIn') : t('auth.signIn')}
           </Button>
         </form>
       </div>

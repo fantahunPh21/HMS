@@ -468,7 +468,7 @@ export const labInstrumentsService = {
         } else {
           parsedStatus = 'parsed_with_warnings';
         }
-      } catch (err: any) {
+      } catch {
         parsedStatus = 'failed';
       }
 

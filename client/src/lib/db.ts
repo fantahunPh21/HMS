@@ -20,7 +20,10 @@ import type { Invoice } from '../api/invoices';
 export type LocalPatient = Omit<Patient, 'mrn'> & { mrn: string | null };
 export type LocalOpdVisit = Omit<OpdVisit, 'visit_id'> & { visit_id: string | null };
 export type LocalPrescription = Omit<Prescription, 'rx_id'> & { rx_id: string | null };
-export type LocalInvoice = Omit<Invoice, 'invoice_id'> & { invoice_id: string | null };
+export type LocalInvoice = Omit<Invoice, 'invoice_id'> & {
+  invoice_id: string | null;
+  sync_status?: 'pending' | 'synced';
+};
 
 export interface SyncQueueEntry {
   queueId?: number;
@@ -29,6 +32,8 @@ export interface SyncQueueEntry {
   recordId: string;
   payload: unknown;
   queuedAt: string;
+  /** Who made the change. Missing only on entries queued before this was recorded. */
+  authorStaffId?: string;
   status: SyncApplyStatus | 'pending';
   lastError?: string;
 }

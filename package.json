@@ -2,7 +2,7 @@
   "name": "hms",
   "private": true,
   "version": "0.1.0",
-  "description": "Hospital Management System — offline-first PWA client, Node/Express API, PostgreSQL.",
+  "description": "Hospital Management System \u2014 offline-first PWA client, Node/Express API, PostgreSQL.",
   "workspaces": [
     "shared",
     "server",
@@ -12,8 +12,8 @@
   "scripts": {
     "postinstall": "npm run build -w shared",
     "predev": "npm run build -w shared",
-    "dev": "concurrently -n shared,server,client -c gray,blue,green \"npm run dev -w shared\" \"npm run dev -w server\" \"npm run dev -w client\"",
-    "build": "npm run build -w shared && npm run build -w server && npm run build -w client",
+    "dev": "node init && concurrently -n shared,server,client -c gray,blue,green \"npm run dev -w shared\" \"npm run dev -w server\" \"npm run dev -w client\"",
+    "build": "node init && npm run build -w shared && npm run build -w server && npm run build -w client",
     "migrate": "npm run migrate -w migrations",
     "migrate:rollback": "npm run migrate:rollback -w migrations",
     "seed": "npm run seed -w migrations",
@@ -29,7 +29,9 @@
     "@typescript-eslint/eslint-plugin": "^8.14.0",
     "@typescript-eslint/parser": "^8.14.0",
     "concurrently": "^9.1.0",
-    "eslint": "^8.57.1"
+    "dotenv": "^8.2.0",
+    "eslint": "^8.57.1",
+    "node-fetch": "^3.3.2"
   },
   "engines": {
     "node": ">=20"

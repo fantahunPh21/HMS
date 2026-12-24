@@ -3,7 +3,8 @@ import jwt from 'jsonwebtoken';
 import type { Role } from '@hms/shared';
 import { db } from '../../db/knex.js';
 import { env } from '../../config/env.js';
-import { verifyPin } from './pin.js';
+import { hashPin, verifyPin } from './pin.js';
+import { recordAuditLog } from '../../middleware/auditLog.js';
 
 export interface RequestMetadata {
   userAgent?: string;
@@ -102,41 +103,43 @@ export const authService = {
     if (!rawRefreshToken || typeof rawRefreshToken !== 'string') return null;
 
     const tokenHash = hashToken(rawRefreshToken);
-    const storedToken = await db('staff_refresh_tokens')
-      .where({ token_hash: tokenHash })
-      .first();
 
-    if (!storedToken) {
-      return null;
-    }
+    const outcome = await db.transaction(async (trx) => {
+      const storedToken = await trx('staff_refresh_tokens')
+        .where({ token_hash: tokenHash })
+        .forUpdate()
+        .first();
 
-    // REPLAY ATTACK DETECTION:
-    // If a token that has already been revoked or replaced is presented again,
-    // an attacker may be attempting a token reuse attack. Revoke the entire family!
-    if (storedToken.revoked_at !== null || storedToken.replaced_by_token_id !== null) {
-      await db('staff_refresh_tokens')
-        .where({ family_id: storedToken.family_id })
-        .update({ revoked_at: db.fn.now(), updated_at: db.fn.now() });
+      if (!storedToken) {
+        return { status: 'invalid' as const };
+      }
 
-      throw new TokenReplayAttackError();
-    }
+      // REPLAY ATTACK DETECTION:
+      // If a token that has already been revoked or replaced is presented again,
+      // an attacker may be attempting a token reuse attack. Revoke the entire family!
+      if (storedToken.revoked_at !== null || storedToken.replaced_by_token_id !== null) {
+        await trx('staff_refresh_tokens')
+          .where({ family_id: storedToken.family_id })
+          .update({ revoked_at: trx.fn.now(), updated_at: trx.fn.now() });
 
-    // Check expiry
-    if (new Date(storedToken.expires_at).getTime() < Date.now()) {
-      return null;
-    }
+        return { status: 'replay' as const };
+      }
 
-    // Fetch active staff
-    const staff = await db('staff')
-      .select('id', 'staff_id', 'name', 'role', 'active')
-      .where({ id: storedToken.staff_id })
-      .first();
+      // Check expiry
+      if (new Date(storedToken.expires_at).getTime() < Date.now()) {
+        return { status: 'invalid' as const };
+      }
 
-    if (!staff || !staff.active) {
-      return null;
-    }
+      // Fetch active staff
+      const staff = await trx('staff')
+        .select('id', 'staff_id', 'name', 'role', 'active')
+        .where({ id: storedToken.staff_id })
+        .first();
 
-    return db.transaction(async (trx) => {
+      if (!staff || !staff.active) {
+        return { status: 'invalid' as const };
+      }
+
       // 1. Generate new token pair under same family
       const accessToken = jwt.sign(
         { id: staff.id, staffId: staff.staff_id, role: staff.role },
@@ -171,12 +174,23 @@ export const authService = {
         });
 
       return {
-        token: accessToken,
-        refreshToken: newRawRefreshToken,
-        expiresIn: 15 * 60,
-        staff: { id: staff.id, staffId: staff.staff_id, name: staff.name, role: staff.role },
+        status: 'ok' as const,
+        result: {
+          token: accessToken,
+          refreshToken: newRawRefreshToken,
+          expiresIn: 15 * 60,
+          staff: { id: staff.id, staffId: staff.staff_id, name: staff.name, role: staff.role },
+        },
       };
     });
+
+    if (outcome.status === 'replay') {
+      throw new TokenReplayAttackError();
+    }
+    if (outcome.status === 'invalid') {
+      return null;
+    }
+    return outcome.result;
   },
 
   /**
@@ -211,6 +225,52 @@ export const authService = {
     metadata?: RequestMetadata,
   ): Promise<AuthTokensResult | null> {
     return this.login(staffId, pin, metadata);
+  },
+
+  /**
+   * Self-service profile update for the currently authenticated staff member.
+   */
+  async updateMyProfile(
+    userId: string,
+    patch: { name?: string; pin?: string },
+  ): Promise<{ id: string; staffId: string; name: string; role: Role } | null> {
+    const changes: Record<string, unknown> = {};
+    if (patch.name !== undefined) {
+      changes.name = patch.name.trim();
+    }
+    if (patch.pin !== undefined && patch.pin.length > 0) {
+      changes.pin_hash = await hashPin(patch.pin);
+    }
+    if (Object.keys(changes).length === 0) {
+      const current = await db('staff')
+        .select('id', 'staff_id', 'name', 'role')
+        .where({ id: userId })
+        .first();
+      return current
+        ? { id: current.id, staffId: current.staff_id, name: current.name, role: current.role }
+        : null;
+    }
+
+    return db.transaction(async (trx) => {
+      const [updated] = await trx('staff')
+        .where({ id: userId })
+        .update({ ...changes, updated_at: trx.fn.now() })
+        .returning(['id', 'staff_id', 'name', 'role']);
+
+      if (!updated) return null;
+
+      await recordAuditLog(
+        { userId, tableName: 'staff', recordId: userId, action: 'update' },
+        trx,
+      );
+
+      return {
+        id: updated.id,
+        staffId: updated.staff_id,
+        name: updated.name,
+        role: updated.role,
+      };
+    });
   },
 };
 

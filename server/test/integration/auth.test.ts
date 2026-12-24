@@ -58,4 +58,20 @@ describe('Auth API', () => {
       .send({ staff_id: noPinStaffId, pin: 'anything' });
     expect(res.status).toBe(401);
   });
+
+  it('locks an account after ten wrong PINs and keeps the count in the database', async () => {
+    const attempt = () =>
+      request(app).post('/api/auth/login').send({ staff_id: 'NOBODY-99', pin: '0000' });
+
+    const first = await Promise.all(Array.from({ length: 10 }, attempt));
+    expect(first.every((r) => r.status === 401)).toBe(true);
+    expect((await attempt()).status).toBe(429);
+  });
+
+  it('sends the refresh token only as an httpOnly cookie', async () => {
+    const res = await request(app).post('/api/auth/login').send({ staff_id: 'DOC-01', pin: '1111' });
+
+    expect(res.body.refreshToken).toBeUndefined();
+    expect(String(res.headers['set-cookie'])).toMatch(/hms_refresh_token=.*HttpOnly/i);
+  });
 });

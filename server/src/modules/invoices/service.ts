@@ -182,6 +182,10 @@ export const invoicesService = {
         .first();
 
       if (latestVisit) {
+        const settings = await db('hospital_settings').first();
+        const consultFee = settings ? Number(settings.opd_consultation_fee) : OPD_CONSULTATION_FEE;
+        const defaultLabFee = settings ? Number(settings.default_lab_fee ?? 100) : 100;
+
         // Base OPD consultation charge
         await this.postCharge({
           patient_id: patientId,
@@ -190,11 +194,35 @@ export const invoicesService = {
           service_code: 'OPD-CONSULT',
           service_description: 'General Outpatient Consultation',
           quantity: 1,
-          unit_price: OPD_CONSULTATION_FEE,
+          unit_price: consultFee,
           payer_category: patient.payer_category || 'cash',
           source_type: 'opd_consultation',
           source_id: latestVisit.id,
         });
+
+        // Lab orders for this visit
+        const labOrders = await db('lab_orders').where({
+          visit_id: latestVisit.id,
+          is_deleted: false,
+        });
+        for (const order of labOrders) {
+          const feeRow = await db('service_fees')
+            .where({ service_code: order.test_type, active: true })
+            .first();
+          const unitPrice = feeRow ? Number(feeRow.unit_price) : defaultLabFee;
+          await this.postCharge({
+            patient_id: patientId,
+            encounter_type: 'opd',
+            encounter_id: latestVisit.id,
+            service_code: order.test_type,
+            service_description: feeRow ? feeRow.service_name : `Lab Test: ${order.test_type}`,
+            quantity: 1,
+            unit_price: unitPrice,
+            payer_category: patient.payer_category || 'cash',
+            source_type: 'lab_order',
+            source_id: order.id,
+          });
+        }
 
         // Dispensed prescriptions
         const prescriptions = await db('prescriptions').where({
@@ -339,8 +367,8 @@ export const invoicesService = {
         const currentBalance = Number(inv.balance_due ?? inv.amount);
         const toPay = Math.min(remainingPayment, currentBalance);
 
-        if (toPay > 0) {
-          const newPaid = Number(inv.paid_amount || 0) + toPay;
+        if (toPay > 0 || currentBalance <= 0) {
+          const newPaid = Number(inv.paid_amount || 0) + Math.max(0, toPay);
           const newBalance = Math.max(0, Number(inv.amount) - newPaid);
           const newStatus = newBalance === 0 ? 'paid' : 'partially_paid';
 
@@ -354,8 +382,8 @@ export const invoicesService = {
               updated_at: trx.fn.now(),
             });
 
-          allocations.push({ invoice_id: inv.id, amount: toPay });
-          remainingPayment -= toPay;
+          allocations.push({ invoice_id: inv.id, amount: Math.max(0, toPay) });
+          remainingPayment -= Math.max(0, toPay);
 
           // If fully paid, mark charges as paid
           if (newStatus === 'paid') {

@@ -1,6 +1,7 @@
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
-import express, { type Express } from 'express';
+import express, { type Express, type NextFunction, type Request, type Response } from 'express';
+import { env, isProduction } from './config/env.js';
 import { syncRouter } from '../sync/routes.js';
 import { admissionsRouter } from './modules/admissions/routes.js';
 import { authRouter } from './modules/auth/routes.js';
@@ -25,9 +26,31 @@ import { continuityRouter } from './modules/continuity/routes.js';
 export function createApp(): Express {
   const app = express();
 
-  app.use(cors({ origin: true, credentials: true }));
+  app.disable('x-powered-by');
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'geolocation=(), microphone=(), camera=()');
+    next();
+  });
+
+  app.use(
+    cors({
+      origin(origin, callback) {
+        // Allow non-browser / same-origin requests with no Origin header,
+        // and explicitly allow configured origins.
+        if (!origin || env.corsOrigins.includes(origin)) {
+          callback(null, true);
+          return;
+        }
+        callback(new Error('Origin not allowed by CORS'));
+      },
+      credentials: true,
+    }),
+  );
   app.use(cookieParser());
-  app.use(express.json());
+  app.use(express.json({ limit: '1mb' }));
 
   app.get('/api/health', (_req, res) => {
     res.json({ status: 'ok', timestamp: new Date().toISOString() });
@@ -55,6 +78,20 @@ export function createApp(): Express {
   app.use('/api/continuity', continuityRouter);
   app.use('/api/settings', settingsRouter);
   app.use('/api/sync', syncRouter);
+
+  app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    const status =
+      typeof err === 'object' && err !== null && 'status' in err && typeof (err as { status: unknown }).status === 'number'
+        ? (err as { status: number }).status
+        : 500;
+    const message =
+      isProduction && status >= 500
+        ? 'Internal server error'
+        : err instanceof Error
+          ? err.message
+          : 'Internal server error';
+    res.status(status).json({ error: message });
+  });
 
   return app;
 }

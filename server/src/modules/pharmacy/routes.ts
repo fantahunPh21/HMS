@@ -5,7 +5,7 @@ import { pharmacyService, type CreateIndentInput, type CreateSivInput } from './
 export const pharmacyRouter = Router();
 
 // List stores
-pharmacyRouter.get('/stores', requireAuth, async (_req, res, next) => {
+pharmacyRouter.get('/stores', requireAuth, requirePermission('inventory:read'), async (_req, res, next) => {
   try {
     res.json(await pharmacyService.listStores());
   } catch (err) {
@@ -14,7 +14,7 @@ pharmacyRouter.get('/stores', requireAuth, async (_req, res, next) => {
 });
 
 // List batches (with FEFO order and calculated expiry bands)
-pharmacyRouter.get('/batches', requireAuth, async (req, res, next) => {
+pharmacyRouter.get('/batches', requireAuth, requirePermission('inventory:read'), async (req, res, next) => {
   try {
     const { item_code } = req.query;
     res.json(await pharmacyService.listBatches(typeof item_code === 'string' ? item_code : undefined));
@@ -24,7 +24,7 @@ pharmacyRouter.get('/batches', requireAuth, async (req, res, next) => {
 });
 
 // Expiry Dashboard summary & at-risk inventory
-pharmacyRouter.get('/expiry-dashboard', requireAuth, async (_req, res, next) => {
+pharmacyRouter.get('/expiry-dashboard', requireAuth, requirePermission('inventory:read'), async (_req, res, next) => {
   try {
     res.json(await pharmacyService.getExpiryDashboard());
   } catch (err) {
@@ -33,7 +33,7 @@ pharmacyRouter.get('/expiry-dashboard', requireAuth, async (_req, res, next) => 
 });
 
 // Indents
-pharmacyRouter.get('/indents', requireAuth, async (req, res, next) => {
+pharmacyRouter.get('/indents', requireAuth, requirePermission('inventory:read'), async (req, res, next) => {
   try {
     const { status } = req.query;
     res.json(await pharmacyService.listIndents(typeof status === 'string' ? status : undefined));
@@ -42,7 +42,7 @@ pharmacyRouter.get('/indents', requireAuth, async (req, res, next) => {
   }
 });
 
-pharmacyRouter.post('/indents', requireAuth, async (req, res, next) => {
+pharmacyRouter.post('/indents', requireAuth, requirePermission('inventory:adjust'), async (req, res, next) => {
   try {
     const input = req.body as CreateIndentInput;
     if (!input.source_store_id) {
@@ -61,7 +61,7 @@ pharmacyRouter.post('/indents', requireAuth, async (req, res, next) => {
 });
 
 // Stock Issue Vouchers (SIV)
-pharmacyRouter.get('/siv', requireAuth, async (req, res, next) => {
+pharmacyRouter.get('/siv', requireAuth, requirePermission('inventory:read'), async (req, res, next) => {
   try {
     const { status } = req.query;
     res.json(await pharmacyService.listSivs(typeof status === 'string' ? status : undefined));
@@ -96,6 +96,7 @@ pharmacyRouter.post(
 pharmacyRouter.patch(
   '/siv/:id/receive',
   requireAuth,
+  requirePermission('inventory:adjust'),
   async (req, res, next) => {
     try {
       const siv = await pharmacyService.receiveSiv(req.params.id!, req.user!.id);

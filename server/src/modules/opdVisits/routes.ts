@@ -18,7 +18,9 @@ opdVisitsRouter.get('/', requireAuth, requirePermission('opd:visit:read'), async
     res.json(
       await opdVisitsService.listQueue(
         typeof status === 'string' ? status : undefined,
-        typeof queue_type === 'string' ? (queue_type as any) : undefined,
+        typeof queue_type === 'string'
+          ? (queue_type as Parameters<typeof opdVisitsService.listQueue>[1])
+          : undefined,
       ),
     );
   } catch (err) {
@@ -275,6 +277,10 @@ opdVisitsRouter.patch(
       const visit = await opdVisitsService.updateVitals(req.params.id!, vitals, req.user!.id);
       res.json(visit);
     } catch (err) {
+      if (err instanceof InvalidStateTransitionError) {
+        res.status(409).json({ error: err.message });
+        return;
+      }
       next(err);
     }
   },
@@ -290,6 +296,10 @@ opdVisitsRouter.patch(
       const visit = await opdVisitsService.updateConsultation(req.params.id!, input, req.user!.id);
       res.json(visit);
     } catch (err) {
+      if (err instanceof InvalidStateTransitionError) {
+        res.status(409).json({ error: err.message });
+        return;
+      }
       next(err);
     }
   },

@@ -20,3 +20,14 @@ export async function login(staffId: string, pin: string): Promise<AuthSession> 
     role: res.staff.role,
   };
 }
+
+export async function updateMyProfile(
+  token: string,
+  patch: { name?: string; pin?: string },
+): Promise<{ id: string; staffId: string; name: string; role: Role }> {
+  return apiRequest<{ id: string; staffId: string; name: string; role: Role }>('/api/auth/me', {
+    method: 'PATCH',
+    token,
+    body: patch,
+  });
+}

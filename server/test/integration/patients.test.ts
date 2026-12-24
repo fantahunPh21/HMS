@@ -21,7 +21,7 @@ describe('Patients API', () => {
       .send({ full_name: 'Almaz Getachew', sex: 'F', phone: '0911000000' });
 
     expect(first.status).toBe(201);
-    expect(first.body.mrn).toMatch(new RegExp(`^HMS-MRN-${year}-\\d{5}$`));
+    expect(first.body.mrn).toMatch(new RegExp(`^HMS-MRN-${year}-\\d{5}-\\d$`));
 
     const second = await request(app)
       .post('/api/patients')
@@ -30,8 +30,8 @@ describe('Patients API', () => {
 
     expect(second.status).toBe(201);
 
-    const firstSeq = Number(first.body.mrn.split('-').pop());
-    const secondSeq = Number(second.body.mrn.split('-').pop());
+    const firstSeq = Number(first.body.mrn.split('-').at(-2));
+    const secondSeq = Number(second.body.mrn.split('-').at(-2));
     expect(secondSeq).toBe(firstSeq + 1);
   });
 
@@ -65,7 +65,7 @@ describe('Patients API', () => {
       .send({ phone: '0922333444' });
 
     expect(updated.status).toBe(200);
-    expect(updated.body.phone).toBe('0922333444');
+    expect(updated.body.phone).toBe('+251922333444');
     expect(updated.body.version).toBe(2);
   });
 

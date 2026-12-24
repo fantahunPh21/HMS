@@ -15,6 +15,7 @@ import {
   Select,
   Alert,
   Statistic,
+  Descriptions,
   message,
   Divider,
 } from 'antd';
@@ -186,7 +187,7 @@ function InvoiceDraftForm({
       async () => {
         await db.invoices.put(localInv);
       },
-      session?.token,
+      session!,
     );
 
     onCreated(localInv);
@@ -320,6 +321,16 @@ export function BillingPage() {
     db.invoices.toArray().then(setLocalInvoices);
   }, [invoicesQuery.data]);
 
+  useEffect(() => {
+    const onSyncComplete = () => {
+      void db.invoices.toArray().then(setLocalInvoices);
+      void queryClient.invalidateQueries({ queryKey: ['invoices'] });
+      void queryClient.invalidateQueries({ queryKey: ['cashier', 'shift'] });
+    };
+    window.addEventListener('hms:sync-complete', onSyncComplete);
+    return () => window.removeEventListener('hms:sync-complete', onSyncComplete);
+  }, [queryClient]);
+
   // Mutations
   const openShiftMutation = useMutation({
     mutationFn: () => openShift(session!.token, openingFloat),
@@ -381,7 +392,7 @@ export function BillingPage() {
           });
         }
       },
-      session?.token,
+      session!,
     );
 
     setLocalInvoices(await db.invoices.toArray());
@@ -401,6 +412,7 @@ export function BillingPage() {
     });
     message.success('Payment recorded');
     queryClient.invalidateQueries({ queryKey: ['invoices'] });
+    queryClient.invalidateQueries({ queryKey: ['cashier', 'shift'] });
   };
 
   const executePayment = async () => {
@@ -460,7 +472,16 @@ export function BillingPage() {
     );
   }
 
-  const allInvoices = [...(invoicesQuery.data || []), ...localInvoices.filter((li) => li.sync_status === 'pending')];
+  const mergedInvoicesMap = new Map<string, Invoice | LocalInvoice>();
+  for (const inv of invoicesQuery.data || []) {
+    mergedInvoicesMap.set(inv.id, inv);
+  }
+  for (const li of localInvoices) {
+    if (li.sync_status === 'pending' || !mergedInvoicesMap.has(li.id)) {
+      mergedInvoicesMap.set(li.id, li);
+    }
+  }
+  const allInvoices = Array.from(mergedInvoicesMap.values());
   const unpaidInvoices = allInvoices.filter((inv) => inv.status === 'unpaid' || inv.status === 'issued');
   const paidInvoices = allInvoices.filter((inv) => inv.status === 'paid');
 
@@ -561,7 +582,7 @@ export function BillingPage() {
                               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                                 <strong style={{ fontSize: '0.95rem' }}>{inv.invoice_id || inv.id.slice(0, 8)}</strong>
                                 <Tag color="blue">{inv.payer_category || 'Cash'}</Tag>
-                                {inv.sync_status === 'pending' && <Tag color="gold">Pending sync</Tag>}
+                                {'sync_status' in inv && inv.sync_status === 'pending' && <Tag color="gold">Pending sync</Tag>}
                               </div>
                               <div style={{ fontSize: '0.85rem', color: '#475569', marginTop: 2 }}>
                                 Patient: <strong>{inv.full_name}</strong> ({inv.mrn})
@@ -639,7 +660,16 @@ export function BillingPage() {
                               Paid: ETB {Number(inv.amount).toFixed(2)} • {new Date(inv.updated_at).toLocaleString()}
                             </div>
                           </div>
-                          <Tag color="success">paid</Tag>
+                          <Space>
+                            <Button
+                              size="small"
+                              icon={<PrinterOutlined />}
+                              onClick={() => setReceiptData(inv)}
+                            >
+                              Receipt
+                            </Button>
+                            <Tag color="success">paid</Tag>
+                          </Space>
                         </div>
                       ))}
                     </div>
