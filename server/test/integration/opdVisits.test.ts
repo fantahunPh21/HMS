@@ -43,7 +43,7 @@ describe('OPD Visits API', () => {
     expect(queue.body.some((v: { id: string }) => v.id === checkedIn.body.id)).toBe(true);
   });
 
-  it('moves waiting -> in_consultation on vitals entry, then -> completed on consultation', async () => {
+  it('moves waiting -> waiting_doctor -> in_consultation -> consultation_done', async () => {
     const checkedIn = await request(app)
       .post('/api/opd-visits')
       .set('Authorization', `Bearer ${nurseToken}`)
@@ -55,8 +55,13 @@ describe('OPD Visits API', () => {
       .send({ temperatureC: 37.2, pulseBpm: 80 });
 
     expect(afterVitals.status).toBe(200);
-    expect(afterVitals.body.status).toBe('in_consultation');
+    expect(afterVitals.body.status).toBe('waiting_doctor');
     expect(afterVitals.body.vitals).toMatchObject({ temperatureC: 37.2, pulseBpm: 80 });
+
+    const started = await request(app)
+      .patch(`/api/opd-visits/${checkedIn.body.id}/consultation/start`)
+      .set('Authorization', `Bearer ${doctorToken}`);
+    expect(started.body.status).toBe('in_consultation');
 
     const afterConsultation = await request(app)
       .patch(`/api/opd-visits/${checkedIn.body.id}/consultation`)
@@ -64,7 +69,7 @@ describe('OPD Visits API', () => {
       .send({ notes: 'Uncomplicated URI', diagnosis_code: 'J06.9' });
 
     expect(afterConsultation.status).toBe(200);
-    expect(afterConsultation.body.status).toBe('completed');
+    expect(afterConsultation.body.status).toBe('consultation_done');
     expect(afterConsultation.body.diagnosis_code).toBe('J06.9');
   });
 

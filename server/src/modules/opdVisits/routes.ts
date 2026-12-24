@@ -277,6 +277,10 @@ opdVisitsRouter.patch(
       const visit = await opdVisitsService.updateVitals(req.params.id!, vitals, req.user!.id);
       res.json(visit);
     } catch (err) {
+      if (err instanceof InvalidStateTransitionError) {
+        res.status(409).json({ error: err.message });
+        return;
+      }
       next(err);
     }
   },
@@ -292,6 +296,10 @@ opdVisitsRouter.patch(
       const visit = await opdVisitsService.updateConsultation(req.params.id!, input, req.user!.id);
       res.json(visit);
     } catch (err) {
+      if (err instanceof InvalidStateTransitionError) {
+        res.status(409).json({ error: err.message });
+        return;
+      }
       next(err);
     }
   },

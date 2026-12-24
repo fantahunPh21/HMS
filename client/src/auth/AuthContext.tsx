@@ -55,13 +55,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logout = async () => {
     try {
-      if (session?.refreshToken) {
-        await apiRequest('/api/auth/logout', {
-          method: 'POST',
-          body: { refreshToken: session.refreshToken },
-          skipAutoRefresh: true,
-        }).catch(() => {});
-      }
+      // The refresh token travels in the httpOnly cookie; the body covers older saved sessions.
+      await apiRequest('/api/auth/logout', {
+        method: 'POST',
+        body: { refreshToken: session?.refreshToken },
+        skipAutoRefresh: true,
+      }).catch(() => {});
     } finally {
       setSession(null);
       writeStoredSession(null);

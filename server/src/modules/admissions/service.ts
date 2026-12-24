@@ -467,8 +467,8 @@ export const admissionsService = {
       .insert({
         admission_id: admissionId,
         recorded_by: doctorId,
-        subjective: input.subjective,
-        objective: input.objective,
+        subjective: input.subjective ?? '',
+        objective: input.objective ?? '',
         assessment: input.assessment,
         plan: input.plan,
         diet_orders: input.diet_orders || null,

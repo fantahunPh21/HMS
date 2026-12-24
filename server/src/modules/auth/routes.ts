@@ -1,5 +1,6 @@
 import { Router, type Request } from 'express';
 import { requireAuth } from '../../middleware/auth.js';
+import { db } from '../../db/knex.js';
 import { authService, TokenReplayAttackError } from './service.js';
 
 export const authRouter = Router();
@@ -9,38 +10,33 @@ const REFRESH_COOKIE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 
 const FAILED_WINDOW_MS = 5 * 60 * 1000;
 const MAX_FAILED_ATTEMPTS = 10;
-const failedPinAttempts = new Map<string, { count: number; resetAt: number }>();
 
 function rateLimitKey(req: { socket?: { remoteAddress?: string } }, staffId: string): string {
   const ip = req.socket?.remoteAddress ?? 'unknown';
   return `${ip}:${staffId}`;
 }
 
-function isRateLimited(key: string): number | null {
-  const entry = failedPinAttempts.get(key);
-  if (!entry) return null;
-  if (Date.now() > entry.resetAt) {
-    failedPinAttempts.delete(key);
-    return null;
-  }
-  if (entry.count >= MAX_FAILED_ATTEMPTS) {
-    return Math.max(1, Math.ceil((entry.resetAt - Date.now()) / 1000));
-  }
-  return null;
+/**
+ * Counts the attempt before the PIN is checked, in one statement, so parallel guesses
+ * cannot slip past. Returns seconds to wait once the limit is exceeded.
+ */
+async function registerAttempt(key: string): Promise<number | null> {
+  const { rows } = await db.raw(
+    `insert into pin_attempts (key, count, reset_at)
+     values (?, 1, now() + ? * interval '1 millisecond')
+     on conflict (key) do update set
+       count = case when pin_attempts.reset_at < now() then 1 else pin_attempts.count + 1 end,
+       reset_at = case when pin_attempts.reset_at < now() then excluded.reset_at else pin_attempts.reset_at end
+     returning count, reset_at`,
+    [key, FAILED_WINDOW_MS],
+  );
+  const { count, reset_at: resetAt } = rows[0] as { count: number; reset_at: Date };
+  if (count <= MAX_FAILED_ATTEMPTS) return null;
+  return Math.max(1, Math.ceil((new Date(resetAt).getTime() - Date.now()) / 1000));
 }
 
-function recordFailedAttempt(key: string): void {
-  const now = Date.now();
-  const entry = failedPinAttempts.get(key);
-  if (!entry || now > entry.resetAt) {
-    failedPinAttempts.set(key, { count: 1, resetAt: now + FAILED_WINDOW_MS });
-  } else {
-    entry.count += 1;
-  }
-}
-
-function clearFailedAttempts(key: string): void {
-  failedPinAttempts.delete(key);
+async function clearFailedAttempts(key: string): Promise<void> {
+  await db('pin_attempts').where({ key }).delete();
 }
 
 function extractMetadata(req: Request) {
@@ -62,7 +58,7 @@ authRouter.post('/login', async (req, res, next) => {
     }
 
     const key = rateLimitKey(req, staff_id);
-    const retryAfter = isRateLimited(key);
+    const retryAfter = await registerAttempt(key);
     if (retryAfter !== null) {
       res.setHeader('Retry-After', String(retryAfter));
       res.status(429).json({ error: 'Too many failed login attempts. Try again later.' });
@@ -72,11 +68,10 @@ authRouter.post('/login', async (req, res, next) => {
     const metadata = extractMetadata(req);
     const result = await authService.login(staff_id, pin, metadata);
     if (!result) {
-      recordFailedAttempt(key);
       res.status(401).json({ error: 'Invalid staff_id or PIN' });
       return;
     }
-    clearFailedAttempts(key);
+    await clearFailedAttempts(key);
 
     // Set secure httpOnly cookie
     res.cookie(REFRESH_COOKIE_NAME, result.refreshToken, {
@@ -87,7 +82,8 @@ authRouter.post('/login', async (req, res, next) => {
       path: '/api/auth',
     });
 
-    res.json(result);
+    const { refreshToken: _cookieOnly, ...publicResult } = result;
+    res.json(publicResult);
   } catch (err) {
     next(err);
   }
@@ -156,7 +152,8 @@ authRouter.post('/refresh', async (req, res, next) => {
       path: '/api/auth',
     });
 
-    res.json(result);
+    const { refreshToken: _cookieOnly, ...publicResult } = result;
+    res.json(publicResult);
   } catch (err) {
     if (err instanceof TokenReplayAttackError) {
       res.clearCookie(REFRESH_COOKIE_NAME, { path: '/api/auth' });
@@ -209,7 +206,7 @@ authRouter.post('/quick-switch', async (req, res, next) => {
     }
 
     const key = rateLimitKey(req, targetStaffId);
-    const retryAfter = isRateLimited(key);
+    const retryAfter = await registerAttempt(key);
     if (retryAfter !== null) {
       res.setHeader('Retry-After', String(retryAfter));
       res.status(429).json({ error: 'Too many failed login attempts. Try again later.' });
@@ -219,11 +216,10 @@ authRouter.post('/quick-switch', async (req, res, next) => {
     const metadata = extractMetadata(req);
     const result = await authService.quickSwitch(targetStaffId, pin, metadata);
     if (!result) {
-      recordFailedAttempt(key);
       res.status(401).json({ error: 'Invalid staff credentials' });
       return;
     }
-    clearFailedAttempts(key);
+    await clearFailedAttempts(key);
 
     res.cookie(REFRESH_COOKIE_NAME, result.refreshToken, {
       httpOnly: true,
@@ -233,7 +229,8 @@ authRouter.post('/quick-switch', async (req, res, next) => {
       path: '/api/auth',
     });
 
-    res.json(result);
+    const { refreshToken: _cookieOnly, ...publicResult } = result;
+    res.json(publicResult);
   } catch (err) {
     next(err);
   }

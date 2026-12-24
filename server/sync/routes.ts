@@ -1,3 +1,4 @@
+import { isTransientError } from './transient.js';
 import { Router } from 'express';
 import type { Vitals, Permission, Role, SyncApplyResult, SyncPushEntry, SyncPushRequest, SyncPushResponse, SyncTableName } from '@hms/shared';
 import { DEFAULT_ROLE_PERMISSIONS } from '@hms/shared';
@@ -81,6 +82,11 @@ async function dispatch(entry: SyncPushEntry, actorId: string): Promise<unknown>
         return opdVisitsService.updateVitals(entry.recordId, entry.payload as Vitals, actorId);
       }
       if (entry.action === 'consultation') {
+        // Offline, "start" and "complete" arrive as this one entry.
+        const visit = await opdVisitsService.getById(entry.recordId);
+        if (visit?.status === 'waiting_doctor') {
+          await opdVisitsService.startConsultation(entry.recordId, actorId, 'Doctor');
+        }
         return opdVisitsService.updateConsultation(
           entry.recordId,
           entry.payload as ConsultationInput,
@@ -169,6 +175,9 @@ async function applyEntry(entry: SyncPushEntry, actorId: string, role: Role): Pr
     if (err instanceof AlreadyDispensedError || err instanceof AlreadyPaidError) {
       return { table: entry.table, recordId: entry.recordId, status: 'conflict', reason: err.message };
     }
+    if (isTransientError(err)) {
+      return { table: entry.table, recordId: entry.recordId, status: 'retry' };
+    }
     const reason = err instanceof Error ? err.message : 'Unknown error';
     return { table: entry.table, recordId: entry.recordId, status: 'rejected', reason };
   }
@@ -194,7 +203,10 @@ syncRouter.post('/', requireAuth, async (req, res, next) => {
     // a visit created earlier in the same push that a later prescription
     // references) and keeps stock-decrement/version updates race-free.
     for (const entry of body.entries) {
-      results.push(await applyEntry(entry, req.user!.id, req.user!.role));
+      const result = await applyEntry(entry, req.user!.id, req.user!.role);
+      results.push(result);
+      // Later entries may depend on this one, so leave them all queued.
+      if (result.status === 'retry') break;
     }
 
     const response: SyncPushResponse = { results };

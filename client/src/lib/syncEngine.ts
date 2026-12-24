@@ -29,6 +29,9 @@ async function applyResult(entry: SyncQueueEntry, result: SyncApplyResult): Prom
     return;
   }
 
+  // Temporary server trouble: stays pending for the next trigger.
+  if (result.status === 'retry') return;
+
   // conflict/rejected — keep the entry visible for manual review, never auto-retried.
   await db.syncQueue.update(entry.queueId!, { status: result.status, lastError: result.reason });
 }
