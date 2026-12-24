@@ -19,6 +19,7 @@ import {
   InputNumber,
   Tooltip,
   Divider,
+  message,
 } from 'antd';
 import {
   SearchOutlined,
@@ -48,13 +49,13 @@ import {
   type ClosureGateStatus,
   type EncounterAddendum,
 } from '@hms/shared';
+import { checkIn, findPatients } from '../lib/offlineRegistration';
 import { useAuth } from '../auth/AuthContext';
 import { StatusBadge } from '../components/StatusBadge';
 import {
   getQueue,
   checkDuplicateEncounter,
   getClosureGates,
-  checkInPatient,
   claimOpdVisit,
   unclaimOpdVisit,
   startTriage,
@@ -736,7 +737,8 @@ function CheckInModal({
 
   const patientsQuery = useQuery({
     queryKey: ['patients', 'search', searchTerm],
-    queryFn: () => searchPatients(session!.token, { name: searchTerm }),
+    networkMode: 'always',
+    queryFn: () => findPatients(() => searchPatients(session!.token, { name: searchTerm }), searchTerm),
     enabled: Boolean(searchTerm.trim().length >= 2),
   });
 
@@ -752,14 +754,18 @@ function CheckInModal({
   });
 
   const checkInMutation = useMutation({
+    networkMode: 'always',
     mutationFn: () =>
-      checkInPatient(session!.token, {
+      checkIn(session!, {
         patient_id: selectedPatient!.id,
         payer_category: payerCategory,
         insurance_policy_number: policyNumber || undefined,
         queue_priority: priority,
       }),
-    onSuccess: () => {
+    onSuccess: (result) => {
+      if (result === 'queued') {
+        void message.success('Saved on this device. The token number is assigned after sync.');
+      }
       onClose();
       setSelectedPatient(null);
       setSearchTerm('');

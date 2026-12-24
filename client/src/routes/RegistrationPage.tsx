@@ -48,13 +48,13 @@ import {
 } from '@hms/shared';
 import {
   searchPatients,
-  createPatient,
   quickRegisterUnidentified,
   mergePatients,
   type CreatePatientInput,
   type Patient,
 } from '../api/patients';
 import { ApiError } from '../lib/api';
+import { registerPatient } from '../lib/offlineRegistration';
 import { useAuth } from '../auth/AuthContext';
 
 const { Title, Text, Paragraph } = Typography;
@@ -115,7 +115,8 @@ export function RegistrationPage() {
   });
 
   const createMutation = useMutation({
-    mutationFn: (input: CreatePatientInput) => createPatient(session!.token, input),
+    networkMode: 'always',
+    mutationFn: (input: CreatePatientInput) => registerPatient(session!, input),
     onSuccess: (newPatient) => {
       setShowCreateForm(false);
       setForm(EMPTY_FORM);

@@ -34,7 +34,7 @@ export interface SyncPushRequest {
   entries: SyncPushEntry[];
 }
 
-export type SyncApplyStatus = 'applied' | 'conflict' | 'rejected';
+export type SyncApplyStatus = 'applied' | 'conflict' | 'rejected' | 'retry';
 
 export interface SyncApplyResult {
   table: SyncTableName;

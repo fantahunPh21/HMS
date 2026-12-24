@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+import { db } from '../../src/db/knex.js';
 import request from 'supertest';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../../src/app.js';
@@ -29,14 +31,18 @@ describe('Beds API (ward dashboard)', () => {
     expect(bed).toHaveProperty('status');
   });
 
-  it('reflects available -> occupied -> available through an admit/discharge cycle, with correct occupant', async () => {
+  it('reflects available -> occupied -> needs_cleaning through an admit/discharge cycle, with correct occupant', async () => {
+    await db('beds').insert({ bed_id: `TEST-${randomUUID().slice(0, 8)}`, ward_id: wardId });
     const before = await request(app).get('/api/beds').set('Authorization', `Bearer ${adminToken}`);
-    const bed = before.body.find((b: { status: string }) => b.status === 'available');
+    const bed = before.body.find((b: { status: string }) => b.status === 'available' && b.ward_id === wardId);
 
     const patient = await request(app)
       .post('/api/patients')
       .set('Authorization', `Bearer ${adminToken}`)
-      .send({ full_name: 'Ward Dashboard Patient' });
+      .send({
+        full_name: 'Ward Dashboard Patient',
+        override_duplicate_reason: 'Separate test patients',
+      });
 
     const admitted = await request(app)
       .post('/api/admissions')
@@ -53,13 +59,13 @@ describe('Beds API (ward dashboard)', () => {
     await request(app)
       .patch(`/api/admissions/${admitted.body.id}/discharge`)
       .set('Authorization', `Bearer ${doctorToken}`)
-      .send({ discharge_summary: 'Discharged' });
+      .send({ discharge_type: 'recovered', discharge_summary: 'Discharged' });
 
     const afterDischarge = await request(app)
       .get('/api/beds')
       .set('Authorization', `Bearer ${adminToken}`);
     const freedBed = afterDischarge.body.find((b: { id: string }) => b.id === bed.id);
-    expect(freedBed.status).toBe('available');
+    expect(freedBed.status).toBe('needs_cleaning');
     expect(freedBed.occupant_mrn).toBeNull();
   });
 });

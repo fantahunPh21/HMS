@@ -47,7 +47,7 @@ describe('Invoices API', () => {
     expect(draft.body.payer_category).toBe('Cash');
     expect(draft.body.line_items).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ description: 'OPD consultation', qty: 1, unit_price: 100 }),
+        expect.objectContaining({ description: 'General Outpatient Consultation', qty: 1, unit_price: 100 }),
         expect.objectContaining({ description: 'Amoxicillin 500mg', qty: 4, unit_price: 2.5 }),
       ]),
     );
@@ -72,7 +72,7 @@ describe('Invoices API', () => {
     expect(created.status).toBe(201);
     expect(created.body.invoice_id).toMatch(new RegExp(`^HMS-INV-${year}-\\d{5}$`));
     expect(Number(created.body.amount)).toBe(110);
-    expect(created.body.status).toBe('unpaid');
+    expect(created.body.status).toBe('issued');
   });
 
   it('pays an invoice and rejects paying it twice', async () => {
@@ -86,13 +86,13 @@ describe('Invoices API', () => {
       });
 
     const paid = await request(app)
-      .patch(`/api/invoices/${created.body.id}/pay`)
+      .post(`/api/invoices/${created.body.id}/pay`)
       .set('Authorization', `Bearer ${cashierToken}`);
     expect(paid.status).toBe(200);
     expect(paid.body.status).toBe('paid');
 
     const repaid = await request(app)
-      .patch(`/api/invoices/${created.body.id}/pay`)
+      .post(`/api/invoices/${created.body.id}/pay`)
       .set('Authorization', `Bearer ${cashierToken}`);
     expect(repaid.status).toBe(409);
   });
@@ -116,7 +116,7 @@ describe('Invoices API', () => {
       });
 
     const pay = await request(app)
-      .patch(`/api/invoices/${created.body.id}/pay`)
+      .post(`/api/invoices/${created.body.id}/pay`)
       .set('Authorization', `Bearer ${doctorToken}`);
     expect(pay.status).toBe(403);
   });
@@ -149,7 +149,7 @@ describe('Invoices API', () => {
 
     // Payment uses the updated amount
     const paid = await request(app)
-      .patch(`/api/invoices/${created.body.id}/pay`)
+      .post(`/api/invoices/${created.body.id}/pay`)
       .set('Authorization', `Bearer ${cashierToken}`);
     expect(paid.status).toBe(200);
     expect(Number(paid.body.amount)).toBe(75);

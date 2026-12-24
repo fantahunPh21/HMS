@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+import { db } from '../../src/db/knex.js';
 import request from 'supertest';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../../src/app.js';
@@ -23,17 +25,22 @@ describe('Admissions API', () => {
     wardId = beds.body.find((b: { ward_name: string }) => b.ward_name === 'General Ward').ward_id;
   });
 
+  // Each test gets its own bed, so tests never compete for the seeded ones.
   async function freeBed(): Promise<{ id: string; bed_id: string }> {
-    const beds = await request(app).get('/api/beds').set('Authorization', `Bearer ${adminToken}`);
-    const available = beds.body.find((b: { status: string }) => b.status === 'available');
-    return { id: available.id, bed_id: available.bed_id };
+    const [bed] = await db('beds')
+      .insert({ bed_id: `TEST-${randomUUID().slice(0, 8)}`, ward_id: wardId })
+      .returning(['id', 'bed_id']);
+    return bed;
   }
 
   async function newPatientId(): Promise<string> {
     const patient = await request(app)
       .post('/api/patients')
       .set('Authorization', `Bearer ${adminToken}`)
-      .send({ full_name: 'Admission Test Patient' });
+      .send({
+        full_name: 'Admission Test Patient',
+        override_duplicate_reason: 'Separate test patients',
+      });
     return patient.body.id;
   }
 
@@ -89,43 +96,39 @@ describe('Admissions API', () => {
       .send({ patient_id: patientId, ward_id: wardId, bed_id: bed.id });
 
     const vitals = await request(app)
-      .patch(`/api/admissions/${admitted.body.id}/chart/vitals`)
+      .post(`/api/admissions/${admitted.body.id}/vitals-observations`)
       .set('Authorization', `Bearer ${nurseToken}`)
-      .send({ note: 'Stable', vitals: { temperatureC: 37.1 } });
-    expect(vitals.status).toBe(200);
-    expect(vitals.body.chart_entries).toHaveLength(1);
-    expect(vitals.body.chart_entries[0]).toMatchObject({ type: 'vitals', note: 'Stable' });
+      .send({ notes: 'Stable', vitals: { temperatureC: 37.1 } });
+    expect(vitals.status).toBe(201);
 
     const rounds = await request(app)
-      .patch(`/api/admissions/${admitted.body.id}/chart/rounds`)
+      .post(`/api/admissions/${admitted.body.id}/progress-notes`)
       .set('Authorization', `Bearer ${doctorToken}`)
-      .send({ note: 'Continue current management' });
-    expect(rounds.status).toBe(200);
-    expect(rounds.body.chart_entries).toHaveLength(2);
-    expect(rounds.body.chart_entries[1]).toMatchObject({ type: 'rounds' });
+      .send({ assessment: 'Improving', plan: 'Continue current management' });
+    expect(rounds.status).toBe(201);
 
     const discharged = await request(app)
       .patch(`/api/admissions/${admitted.body.id}/discharge`)
       .set('Authorization', `Bearer ${doctorToken}`)
-      .send({ discharge_summary: 'Recovered, discharged home' });
+      .send({ discharge_type: 'recovered', discharge_summary: 'Recovered, discharged home' });
     expect(discharged.status).toBe(200);
     expect(discharged.body.discharge_date).toBeDefined();
 
     const wardList = await request(app).get('/api/beds').set('Authorization', `Bearer ${adminToken}`);
     const thisBed = wardList.body.find((b: { id: string }) => b.id === bed.id);
-    expect(thisBed.status).toBe('available');
+    expect(thisBed.status).toBe('needs_cleaning');
     expect(thisBed.occupant_mrn).toBeNull();
 
     const rechart = await request(app)
-      .patch(`/api/admissions/${admitted.body.id}/chart/vitals`)
+      .post(`/api/admissions/${admitted.body.id}/vitals-observations`)
       .set('Authorization', `Bearer ${nurseToken}`)
-      .send({ note: 'Should fail' });
+      .send({ vitals: { temperatureC: 37 } });
     expect(rechart.status).toBe(409);
 
     const redischarge = await request(app)
       .patch(`/api/admissions/${admitted.body.id}/discharge`)
       .set('Authorization', `Bearer ${doctorToken}`)
-      .send({ discharge_summary: 'Should also fail' });
+      .send({ discharge_type: 'recovered', discharge_summary: 'Should also fail' });
     expect(redischarge.status).toBe(409);
   });
 
@@ -145,9 +148,9 @@ describe('Admissions API', () => {
       .send({ patient_id: patientId, ward_id: wardId, bed_id: bed.id });
 
     const roundsAttempt = await request(app)
-      .patch(`/api/admissions/${admitted.body.id}/chart/rounds`)
+      .post(`/api/admissions/${admitted.body.id}/progress-notes`)
       .set('Authorization', `Bearer ${nurseToken}`) // Nurse lacks admission:chart:rounds
-      .send({ note: 'Should fail' });
+      .send({ assessment: 'x', plan: 'Should fail' });
     expect(roundsAttempt.status).toBe(403);
 
     const dischargeAttempt = await request(app)
