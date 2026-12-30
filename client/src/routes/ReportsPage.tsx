@@ -264,7 +264,7 @@ function ExportPanel({
           <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: '#475569' }}>Format:</label>
           <select
             value={format}
-            onChange={(e) => setFormat(e.target.value as any)}
+            onChange={(e) => setFormat(e.target.value as typeof format)}
             style={{ padding: '6px 12px', borderRadius: 6, border: '1px solid #cbd5e1' }}
           >
             <option value="json">DHIS2 DXF2 JSON (National Interoperability)</option>
@@ -515,7 +515,7 @@ export function ReportsPage() {
       {summary && (
         <Tabs
           activeKey={activeTab}
-          onChange={(k) => setActiveTab(k as any)}
+          onChange={(k) => setActiveTab(k as typeof activeTab)}
           items={[
             {
               key: 'indicators',

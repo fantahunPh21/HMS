@@ -126,9 +126,13 @@ export function RegistrationPage() {
       setSelectedPatientCard(newPatient);
       void queryClient.invalidateQueries({ queryKey: ['patients'] });
     },
-    onError: (err: any) => {
-      if (err.status === 409 && err.data?.matches) {
-        setDuplicateMatches(err.data.matches);
+    onError: (err: Error) => {
+      const matches =
+        err instanceof ApiError && err.status === 409
+          ? (err.body as { matches?: Patient[] } | undefined)?.matches
+          : undefined;
+      if (matches) {
+        setDuplicateMatches(matches);
       } else {
         setFormError(err instanceof ApiError ? err.message : 'Failed to register patient');
       }

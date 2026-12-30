@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { PharmacyStore } from '../api/pharmacy';
 import { useState, type FormEvent } from 'react';
 import { Button, Input, Typography, Row, Col, Tag, Tabs, Card, Table, Statistic, Alert, Modal, Space, Badge } from 'antd';
 import {
@@ -498,7 +499,7 @@ function StockBatchesTab() {
       },
     },
     { title: 'Stock Qty', dataIndex: 'stock_qty', key: 'stock_qty', render: (val: number) => <strong>{val}</strong> },
-    { title: 'Cost / MRP', key: 'pricing', render: (_: any, r: ItemBatch) => `Cost: ${r.cost_price} / MRP: ${r.selling_price}` },
+    { title: 'Cost / MRP', key: 'pricing', render: (_: unknown, r: ItemBatch) => `Cost: ${r.cost_price} / MRP: ${r.selling_price}` },
     {
       title: 'Status',
       dataIndex: 'status',
@@ -727,7 +728,7 @@ function CreateIndentModal({
 }: {
   open: boolean;
   onClose: () => void;
-  stores: any[];
+  stores: PharmacyStore[];
   onCreated: () => void;
 }) {
   const { session } = useAuth();
@@ -802,7 +803,7 @@ function CreateSivModal({
 }: {
   open: boolean;
   onClose: () => void;
-  stores: any[];
+  stores: PharmacyStore[];
   onCreated: () => void;
 }) {
   const { session } = useAuth();
@@ -975,7 +976,7 @@ function ExpiryDashboardTab() {
             {
               title: 'Action Path',
               key: 'action',
-              render: (_: any, r: ItemBatch) => {
+              render: (_: unknown, r: ItemBatch) => {
                 if (r.expiry_band === 'expired') {
                   return <Tag color="error">LOCKED (HARD STOP)</Tag>;
                 }

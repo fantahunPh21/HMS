@@ -149,7 +149,7 @@ export function OpdPage() {
       <Tabs
         activeKey={activeQueueTab}
         onChange={(k) => {
-          setActiveQueueTab(k as any);
+          setActiveQueueTab(k as typeof activeQueueTab);
           setSelectedVisitId(null);
         }}
         type="card"

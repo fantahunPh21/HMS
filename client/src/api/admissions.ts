@@ -95,8 +95,15 @@ export async function createAdmissionOrder(token: string, input: CreateAdmission
   return apiRequest<AdmissionOrder>('/api/admissions/orders', { method: 'POST', body: input, token });
 }
 
-export async function listPendingAdmissionOrders(token: string): Promise<any[]> {
-  return apiRequest<any[]>('/api/admissions/orders/pending', { token });
+/** The list endpoint joins in names for display. */
+export type PendingAdmissionOrder = AdmissionOrder & {
+  patient_name?: string;
+  mrn?: string;
+  target_ward_name?: string;
+};
+
+export async function listPendingAdmissionOrders(token: string): Promise<PendingAdmissionOrder[]> {
+  return apiRequest<PendingAdmissionOrder[]>('/api/admissions/orders/pending', { token });
 }
 
 export async function admitPatient(token: string, input: AdmitInput): Promise<Admission> {
@@ -111,8 +118,8 @@ export async function updateBedCleaningStatus(
   token: string,
   bedId: string,
   action: 'request_cleaning' | 'start_cleaning' | 'complete_cleaning',
-): Promise<any> {
-  return apiRequest<any>(`/api/admissions/beds/${bedId}/cleaning`, { method: 'POST', body: { action }, token });
+): Promise<unknown> {
+  return apiRequest<unknown>(`/api/admissions/beds/${bedId}/cleaning`, { method: 'POST', body: { action }, token });
 }
 
 export async function addVitalsObservation(
@@ -179,7 +186,7 @@ export async function getAdmissionTimeline(
 export async function createInpatientMedOrder(
   token: string,
   admissionId: string,
-  input: any,
+  input: Record<string, unknown>,
 ): Promise<InpatientMedicationOrder> {
   return apiRequest<InpatientMedicationOrder>(`/api/admissions/${admissionId}/med-orders`, {
     method: 'POST',
@@ -195,7 +202,7 @@ export async function listInpatientMedOrders(token: string, admissionId: string)
 export async function administerMarDose(
   token: string,
   admissionId: string,
-  input: any,
+  input: Record<string, unknown>,
 ): Promise<MarAdministrationRecord> {
   return apiRequest<MarAdministrationRecord>(`/api/admissions/${admissionId}/mar`, {
     method: 'POST',
@@ -253,7 +260,7 @@ export async function dischargePatient(
   });
 }
 
-export async function createSbarHandover(token: string, input: any): Promise<SbarHandover> {
+export async function createSbarHandover(token: string, input: Record<string, unknown>): Promise<SbarHandover> {
   return apiRequest<SbarHandover>('/api/admissions/handovers', { method: 'POST', body: input, token });
 }
 

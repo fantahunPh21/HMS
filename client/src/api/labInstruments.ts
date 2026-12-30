@@ -32,7 +32,7 @@ export async function updateInstrumentStatus(
   return apiRequest<InstrumentRecord>(`/api/lab-instruments/instruments/${id}/status`, {
     method: 'PATCH',
     token,
-    body: JSON.stringify({ status }),
+    body: { status },
   });
 }
 
@@ -46,11 +46,11 @@ export async function listTestMappings(
   return apiRequest(url, { token });
 }
 
-export async function listQcMaterials(token: string, instrumentId?: string): Promise<QcMaterial[]> {
+export async function listQcMaterials(token: string, instrumentId?: string): Promise<(QcMaterial & { instrument_name?: string })[]> {
   const url = instrumentId
     ? `/api/lab-instruments/qc/materials?instrument_id=${encodeURIComponent(instrumentId)}`
     : '/api/lab-instruments/qc/materials';
-  return apiRequest<QcMaterial[]>(url, { token });
+  return apiRequest<(QcMaterial & { instrument_name?: string })[]>(url, { token });
 }
 
 export async function listQcRuns(
@@ -72,7 +72,7 @@ export async function recordQcRun(
   return apiRequest<QcRun>('/api/lab-instruments/qc/runs', {
     method: 'POST',
     token,
-    body: JSON.stringify(data),
+    body: data,
   });
 }
 
@@ -84,7 +84,7 @@ export async function signOffQcViolation(
   return apiRequest<QcRun>(`/api/lab-instruments/qc/runs/${qcRunId}/sign-off`, {
     method: 'PATCH',
     token,
-    body: JSON.stringify({ corrective_action }),
+    body: { corrective_action },
   });
 }
 
@@ -100,7 +100,7 @@ export async function logSpecimenEvent(
   return apiRequest<SpecimenEventLog>(`/api/lab-instruments/specimens/${encodeURIComponent(specimenId)}/events`, {
     method: 'POST',
     token,
-    body: JSON.stringify(data),
+    body: data,
   });
 }
 
@@ -112,7 +112,7 @@ export async function updateSpecimenStorage(
   return apiRequest<SpecimenTrackingRecord>(`/api/lab-instruments/specimens/${encodeURIComponent(specimenId)}/storage`, {
     method: 'POST',
     token,
-    body: JSON.stringify(data),
+    body: data,
   });
 }
 
@@ -135,7 +135,7 @@ export async function saveMicrobiologyCulture(
   return apiRequest<MicrobiologyCulture>(`/api/lab-instruments/microbiology/${encodeURIComponent(orderId)}`, {
     method: 'POST',
     token,
-    body: JSON.stringify(data),
+    body: data,
   });
 }
 
@@ -162,17 +162,22 @@ export async function logMaintenanceTask(
   return apiRequest<InstrumentMaintenanceLog>('/api/lab-instruments/maintenance', {
     method: 'POST',
     token,
-    body: JSON.stringify(data),
+    body: data,
   });
+}
+
+export interface IngestResult {
+  message: string;
+  extracted: { specimen_barcode?: string; test_code?: string; result_value?: string };
 }
 
 export async function ingestInterfaceMessage(
   token: string,
   data: { instrument_id: string; raw_payload: string; protocol?: string },
-): Promise<any> {
-  return apiRequest('/api/lab-instruments/interface/ingest', {
+): Promise<IngestResult> {
+  return apiRequest<IngestResult>('/api/lab-instruments/interface/ingest', {
     method: 'POST',
     token,
-    body: JSON.stringify(data),
+    body: data,
   });
 }

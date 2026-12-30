@@ -41,7 +41,7 @@ export async function validateMergeSafeguards(
   return apiRequest<MergeSafeguardResult>('/api/patients/merge/validate', {
     method: 'POST',
     token,
-    body: JSON.stringify({ survivor_id, retired_id }),
+    body: { survivor_id, retired_id },
   });
 }
 
@@ -51,11 +51,11 @@ export async function mergePatients(
   retired_id: string,
   reason: string,
   second_approver_id?: string,
-): Promise<any> {
+): Promise<unknown> {
   return apiRequest('/api/patients/merge', {
     method: 'POST',
     token,
-    body: JSON.stringify({ survivor_id, retired_id, reason, second_approver_id }),
+    body: { survivor_id, retired_id, reason, second_approver_id },
   });
 }
 
@@ -67,7 +67,7 @@ export async function unmergePatients(
   return apiRequest('/api/patients/unmerge', {
     method: 'POST',
     token,
-    body: JSON.stringify({ merge_id, reason }),
+    body: { merge_id, reason },
   });
 }
 
@@ -79,7 +79,7 @@ export async function addCuratedProblem(
   return apiRequest<CuratedProblem>(`/api/patients/${encodeURIComponent(patientId)}/problems`, {
     method: 'POST',
     token,
-    body: JSON.stringify(input),
+    body: input,
   });
 }
 
@@ -92,7 +92,7 @@ export async function updateCuratedProblemStatus(
   return apiRequest<CuratedProblem>(`/api/patients/problems/${encodeURIComponent(problemId)}`, {
     method: 'PATCH',
     token,
-    body: JSON.stringify({ status, notes }),
+    body: { status, notes },
   });
 }
 
@@ -113,7 +113,7 @@ export async function createClinicalNote(
   return apiRequest<ClinicalNote>(`/api/patients/${encodeURIComponent(patientId)}/notes`, {
     method: 'POST',
     token,
-    body: JSON.stringify(input),
+    body: input,
   });
 }
 
@@ -132,43 +132,43 @@ export async function addNoteAddendum(
   return apiRequest<ClinicalNoteAddendum>(`/api/patients/notes/${encodeURIComponent(noteId)}/addenda`, {
     method: 'POST',
     token,
-    body: JSON.stringify({ content }),
+    body: { content },
   });
 }
 
 export async function addImmunization(
   token: string,
   patientId: string,
-  input: any,
+  input: Record<string, unknown>,
 ): Promise<ImmunizationRecord> {
   return apiRequest<ImmunizationRecord>(`/api/patients/${encodeURIComponent(patientId)}/immunizations`, {
     method: 'POST',
     token,
-    body: JSON.stringify(input),
+    body: input,
   });
 }
 
 export async function addPastHistory(
   token: string,
   patientId: string,
-  input: any,
+  input: Record<string, unknown>,
 ): Promise<PastHistoryItem> {
   return apiRequest<PastHistoryItem>(`/api/patients/${encodeURIComponent(patientId)}/past-history`, {
     method: 'POST',
     token,
-    body: JSON.stringify(input),
+    body: input,
   });
 }
 
 export async function addCareAlert(
   token: string,
   patientId: string,
-  input: any,
+  input: Record<string, unknown>,
 ): Promise<CareAlert> {
   return apiRequest<CareAlert>(`/api/patients/${encodeURIComponent(patientId)}/care-alerts`, {
     method: 'POST',
     token,
-    body: JSON.stringify(input),
+    body: input,
   });
 }
 
@@ -181,6 +181,6 @@ export async function breakGlassAccess(
   return apiRequest(`/api/patients/${encodeURIComponent(patientId)}/break-glass`, {
     method: 'POST',
     token,
-    body: JSON.stringify({ reason, section }),
+    body: { reason, section },
   });
 }

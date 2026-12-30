@@ -490,7 +490,7 @@ function OrderActionWorkbench({
 }: {
   order: LabOrder;
   instruments: ExtendedInstrument[];
-  mappings: Array<any>;
+  mappings: Awaited<ReturnType<typeof listTestMappings>>;
   onUpdated: () => void;
   onOpenSpecimen: () => void;
   onOpenMicrobiology: () => void;
@@ -752,7 +752,7 @@ function InstrumentsMasterPanel({
   onStatusUpdated,
 }: {
   instruments: ExtendedInstrument[];
-  mappings: Array<any>;
+  mappings: Awaited<ReturnType<typeof listTestMappings>>;
   onStatusUpdated: () => void;
 }) {
   const { session } = useAuth();
@@ -884,8 +884,8 @@ function QcWestgardPanel({
   onOpenNewQc,
   onSignOff,
 }: {
-  qcMaterials: any[];
-  qcRuns: any[];
+  qcMaterials: Awaited<ReturnType<typeof listQcMaterials>>;
+  qcRuns: Awaited<ReturnType<typeof listQcRuns>>;
   onOpenNewQc: () => void;
   onSignOff: (id: string) => void;
 }) {
@@ -985,7 +985,7 @@ function QcWestgardPanel({
 // Modals: Order Entry, Record QC, Specimen Tracking, Micro, Maint, Interface
 // -------------------------------------------------------------
 
-function OrderEntryModal({ onCreated, eligibleVisits }: { onCreated: () => void; eligibleVisits: any[] }) {
+function OrderEntryModal({ onCreated, eligibleVisits }: { onCreated: () => void; eligibleVisits: Awaited<ReturnType<typeof getQueue>> }) {
   const { session } = useAuth();
   const [open, setOpen] = useState(false);
   const [visitId, setVisitId] = useState('');
@@ -1083,7 +1083,7 @@ function RecordQcModal({
 }: {
   open: boolean;
   onClose: () => void;
-  qcMaterials: any[];
+  qcMaterials: Awaited<ReturnType<typeof listQcMaterials>>;
   onSaved: () => void;
 }) {
   const { session } = useAuth();
@@ -1321,8 +1321,8 @@ function MaintenanceLogsModal({
 }: {
   open: boolean;
   onClose: () => void;
-  logs: any[];
-  instruments: any[];
+  logs: Awaited<ReturnType<typeof listMaintenanceLogs>>;
+  instruments: Awaited<ReturnType<typeof listInstruments>>;
   onSaved: () => void;
 }) {
   const { session } = useAuth();
@@ -1405,7 +1405,7 @@ function InterfaceIngestModal({
 }: {
   open: boolean;
   onClose: () => void;
-  instruments: any[];
+  instruments: Awaited<ReturnType<typeof listInstruments>>;
   onIngested: () => void;
 }) {
   const { session } = useAuth();

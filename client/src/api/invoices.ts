@@ -183,7 +183,7 @@ export async function overrideFinancialClearance(
   patientId: string,
   reason: string,
   admissionId?: string,
-): Promise<any> {
+): Promise<unknown> {
   return apiRequest(`/api/invoices/clearance/${encodeURIComponent(patientId)}/override`, {
     method: 'POST',
     body: { reason, admission_id: admissionId },

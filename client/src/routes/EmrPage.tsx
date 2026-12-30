@@ -746,12 +746,12 @@ export function EmrPage() {
                           {
                             title: 'Dosage / Route',
                             key: 'dose_route',
-                            render: (_: any, r: MedicationProfileItem) => `${r.dosage} via ${r.route}`,
+                            render: (_: unknown, r: MedicationProfileItem) => `${r.dosage} via ${r.route}`,
                           },
                           {
                             title: 'Frequency & Duration',
                             key: 'freq',
-                            render: (_: any, r: MedicationProfileItem) => `${r.frequency} (${r.duration})`,
+                            render: (_: unknown, r: MedicationProfileItem) => `${r.frequency} (${r.duration})`,
                           },
                           {
                             title: 'Source',
@@ -822,7 +822,7 @@ export function EmrPage() {
                           {
                             title: 'Flag',
                             key: 'flag',
-                            render: (_: any, r: LabDiagnosticEntry) =>
+                            render: (_: unknown, r: LabDiagnosticEntry) =>
                               r.critical ? (
                                 <Tag color="error">CRITICAL</Tag>
                               ) : r.flagged ? (
@@ -891,7 +891,7 @@ export function EmrPage() {
                           {
                             title: 'BP (mmHg)',
                             key: 'bp',
-                            render: (_: any, r: LongitudinalVitalsPoint) =>
+                            render: (_: unknown, r: LongitudinalVitalsPoint) =>
                               r.bloodPressureSystolic ? `${r.bloodPressureSystolic}/${r.bloodPressureDiastolic}` : '—',
                           },
                           {
@@ -934,7 +934,7 @@ export function EmrPage() {
                           {
                             title: 'Source / Author',
                             key: 'source',
-                            render: (_: any, r: LongitudinalVitalsPoint) => `${r.source.toUpperCase()} (${r.author_name || 'Nurse'})`,
+                            render: (_: unknown, r: LongitudinalVitalsPoint) => `${r.source.toUpperCase()} (${r.author_name || 'Nurse'})`,
                           },
                         ]}
                       />

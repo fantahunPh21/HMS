@@ -69,7 +69,7 @@ describe('Auth API', () => {
   });
 
   it('sends the refresh token only as an httpOnly cookie', async () => {
-    const res = await request(app).post('/api/auth/login').send({ staff_id: 'DOC-01', pin: '1111' });
+    const res = await request(app).post('/api/auth/login').send({ staff_id: staffId, pin: '4242' });
 
     expect(res.body.refreshToken).toBeUndefined();
     expect(String(res.headers['set-cookie'])).toMatch(/hms_refresh_token=.*HttpOnly/i);

@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { PaymentMethod } from '@hms/shared';
 import { useEffect, useState, type FormEvent } from 'react';
 import {
   Button,
@@ -271,11 +272,11 @@ export function BillingPage() {
 
   // Modals
   const [isPayModalOpen, setIsPayModalOpen] = useState(false);
-  const [selectedInvoice, setSelectedInvoice] = useState<any | null>(null);
-  const [tenderMethod, setTenderMethod] = useState<any>('cash');
+  const [selectedInvoice, setSelectedInvoice] = useState<Invoice | LocalInvoice | null>(null);
+  const [tenderMethod, setTenderMethod] = useState<PaymentMethod>('cash');
   const [tenderAmount, setTenderAmount] = useState<number>(0);
   const [tenderRef, setTenderRef] = useState<string>('');
-  const [receiptData, setReceiptData] = useState<any | null>(null);
+  const [receiptData, setReceiptData] = useState<LocalInvoice | null>(null);
 
   // Shift modals
   const [isShiftModalOpen, setIsShiftModalOpen] = useState(false);
@@ -364,7 +365,7 @@ export function BillingPage() {
     onError: (err: Error) => message.error(err.message),
   });
 
-  const handlePay = async (invoice: any) => {
+  const handlePay = async (invoice: Invoice | LocalInvoice) => {
     await queueWrite(
       'invoices',
       'pay',
@@ -416,6 +417,7 @@ export function BillingPage() {
   };
 
   const executePayment = async () => {
+    if (!selectedInvoice) return;
     try {
       const payment = await recordPayment(session!.token, {
         patient_id: selectedInvoice.patient_id,
@@ -427,23 +429,14 @@ export function BillingPage() {
         reference_number: tenderRef || undefined,
       });
 
-      setReceiptData({
-        receiptNumber: payment.receipt_number,
-        invoiceNumber: selectedInvoice.invoice_id,
-        patientName: selectedInvoice.full_name,
-        mrn: selectedInvoice.mrn,
-        amount: selectedInvoice.amount,
-        payerCategory: selectedInvoice.payer_category,
-        lineItems: selectedInvoice.line_items,
-        timestamp: payment.created_at,
-      });
+      setReceiptData({ ...selectedInvoice, status: 'paid', updated_at: payment.created_at });
 
       setIsPayModalOpen(false);
       message.success('Payment collected and receipt generated');
       queryClient.invalidateQueries({ queryKey: ['invoices'] });
       queryClient.invalidateQueries({ queryKey: ['cashier', 'shift'] });
-    } catch (err: any) {
-      message.error(err.message || 'Payment failed');
+    } catch (err) {
+      message.error((err as Error).message || 'Payment failed');
     }
   };
 
@@ -454,8 +447,8 @@ export function BillingPage() {
       message.success('Invoice amount updated');
       setIsAdjustModalOpen(false);
       queryClient.invalidateQueries({ queryKey: ['invoices'] });
-    } catch (err: any) {
-      message.error(err.message || 'Failed to update amount');
+    } catch (err) {
+      message.error((err as Error).message || 'Failed to update amount');
     }
   };
 
@@ -555,7 +548,7 @@ export function BillingPage() {
           <Card size="small" style={{ borderRadius: 10, background: '#ffffff', border: '1px solid #e2e8f0' }}>
             <Tabs
               activeKey={activeTab}
-              onChange={(k) => setActiveTab(k as any)}
+              onChange={(k) => setActiveTab(k as typeof activeTab)}
               items={[
                 {
                   key: 'invoices',

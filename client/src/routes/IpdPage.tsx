@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { InpatientMedicationOrder, MarAdministrationRecord } from '@hms/shared';
 import { useState, type FormEvent } from 'react';
 import {
   Card,
@@ -243,7 +244,7 @@ export function IpdPage() {
       {/* Main Tabs */}
       <Tabs
         activeKey={activeTab}
-        onChange={(k) => setActiveTab(k as any)}
+        onChange={(k) => setActiveTab(k as typeof activeTab)}
         type="card"
         items={[
           {
@@ -376,7 +377,7 @@ export function IpdPage() {
                   <Alert message="No pending admission orders" type="info" showIcon />
                 ) : (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                    {pendingOrders.map((order: any) => (
+                    {pendingOrders.map((order) => (
                       <div
                         key={order.id}
                         style={{
@@ -496,7 +497,7 @@ export function IpdPage() {
 
                 {handoversQuery.data && handoversQuery.data.length > 0 ? (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                    {handoversQuery.data.map((h: any) => (
+                    {handoversQuery.data.map((h) => (
                       <Card key={h.id} size="small" style={{ borderLeft: '4px solid #0284c7' }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
                           <Space>
@@ -625,7 +626,7 @@ function BedsideCareDashboard({
   canDischarge,
 }: {
   admission: Admission;
-  timeline?: { vitals: any[]; nursingNotes: any[]; progressNotes: any[]; bedStays: any[] };
+  timeline?: Awaited<ReturnType<typeof getAdmissionTimeline>>;
   onRefresh: () => void;
   onOpenTransfer: () => void;
   onOpenDischarge: () => void;
@@ -1014,15 +1015,15 @@ function MarDashboard({
   onRefresh,
 }: {
   admission: Admission;
-  medOrders: any[];
-  marRecords: any[];
+  medOrders: InpatientMedicationOrder[];
+  marRecords: MarAdministrationRecord[];
   canPrescribe: boolean;
   canAdminister: boolean;
   onOpenNewMedOrder: () => void;
   onRefresh: () => void;
 }) {
   const { session } = useAuth();
-  const [selectedOrderForDose, setSelectedOrderForDose] = useState<any | null>(null);
+  const [selectedOrderForDose, setSelectedOrderForDose] = useState<InpatientMedicationOrder | null>(null);
   const [doseStatus, setDoseStatus] = useState<'given' | 'held' | 'refused' | 'missed'>('given');
   const [batchNumber, setBatchNumber] = useState('');
   const [reasonHeld, setReasonHeld] = useState('');
@@ -1030,10 +1031,10 @@ function MarDashboard({
   const marMutation = useMutation({
     mutationFn: () =>
       administerMarDose(session!.token, admission.id, {
-        order_id: selectedOrderForDose.id,
+        order_id: selectedOrderForDose!.id,
         scheduled_time: new Date().toISOString(),
         status: doseStatus,
-        dose_given: `${selectedOrderForDose.drug_name} ${selectedOrderForDose.dosage}`,
+        dose_given: `${selectedOrderForDose!.drug_name} ${selectedOrderForDose!.dosage}`,
         batch_number: batchNumber || undefined,
         reason_held_or_refused: reasonHeld || undefined,
       }),
@@ -1406,7 +1407,7 @@ function DischargeClearanceModal({
 }: {
   open: boolean;
   admission: Admission;
-  clearance?: any;
+  clearance?: Awaited<ReturnType<typeof getDischargeClearance>>;
   onCancel: () => void;
   onDischarged: () => void;
 }) {

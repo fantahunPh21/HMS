@@ -70,7 +70,7 @@ describe('BillingPage', () => {
   beforeEach(async () => {
     await db.invoices.clear();
     await db.syncQueue.clear();
-    vi.mocked(invoicesApi.getCurrentShift).mockResolvedValue(null as any);
+    vi.mocked(invoicesApi.getCurrentShift).mockResolvedValue(null);
   });
 
   it('finds a patient, shows auto-calculated charges, and saves the invoice locally pending sync', async () => {
