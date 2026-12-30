@@ -8,7 +8,8 @@ import type {
   CreditNote,
   FinancialClearanceReport,
 } from '@hms/shared';
-import { OPD_CONSULTATION_FEE } from '@hms/shared';
+import { DEFAULT_ROLE_PERMISSIONS, OPD_CONSULTATION_FEE, type Role } from '@hms/shared';
+import { verifyPin } from '../auth/pin.js';
 import { db } from '../../db/knex.js';
 import { generateNextDocumentId } from '../../db/sequences.js';
 import { recordAuditLog } from '../../middleware/auditLog.js';
@@ -38,6 +39,9 @@ export interface RecordPaymentInput {
   reference_number?: string;
   idempotency_key?: string;
   notes?: string;
+  waiver_reason?: string;
+  supervisor_staff_id?: string;
+  supervisor_pin?: string;
 }
 
 export class AlreadyPaidError extends Error {
@@ -84,6 +88,17 @@ function invoiceQuery(executor: Knex | Knex.Transaction = db) {
 async function getByIdWith(executor: Knex | Knex.Transaction, id: string) {
   return invoiceQuery(executor).select(INVOICE_COLUMNS).where('invoices.id', id).first();
 }
+
+function methodForPayer(payer?: string | null) {
+  const category = payer?.toLowerCase();
+  if (category === 'cbhi') return 'insurance_receivable' as const;
+  return category === 'feewaiver' ? ('waiver_grant' as const) : ('cash' as const);
+}
+
+/** A payment that must not be recorded: already settled, wrong amount or missing reference. */
+export class PaymentError extends Error {}
+
+const DIGITAL_METHODS = ['telebirr', 'cbe_birr', 'card_pos', 'bank_transfer'];
 
 export const invoicesService = {
   // 1. Charges Ledger
@@ -331,16 +346,16 @@ export const invoicesService = {
   },
 
   // 4. Payment Recording with Split Tender, Shift Lock & Idempotency
-  async recordPayment(input: RecordPaymentInput, actorId: string, cashierName: string): Promise<Payment> {
+  async recordPayment(
+    input: RecordPaymentInput,
+    actorId: string,
+    cashierName: string,
+    actorRole?: Role,
+  ): Promise<Payment> {
     return db.transaction(async (trx) => {
-      // Find or verify active shift
-      let shiftId = input.shift_id;
-      if (!shiftId) {
-        const activeShift = await trx('cashier_shifts').where({ cashier_id: actorId, status: 'open' }).first();
-        if (activeShift) {
-          shiftId = activeShift.id;
-        }
-      }
+      // Money always goes to the signed-in cashier's own open shift.
+      const activeShift = await trx('cashier_shifts').where({ cashier_id: actorId, status: 'open' }).first();
+      const shiftId: string | undefined = activeShift?.id;
 
       // Check idempotency key
       if (input.idempotency_key) {
@@ -355,15 +370,62 @@ export const invoicesService = {
         .whereIn('id', input.invoice_ids)
         .forUpdate();
 
-      if (targetInvoices.length === 0) {
-        throw new Error('No valid invoices found for payment allocation');
+      // Checked after the row lock, so two simultaneous payments cannot both pass.
+      const payable = targetInvoices.filter(
+        (inv) => inv.patient_id === input.patient_id && !['paid', 'void'].includes(inv.status),
+      );
+      if (payable.length !== input.invoice_ids.length) {
+        throw new PaymentError('Invoice is already paid, void, or belongs to another patient');
+      }
+      const due = payable.reduce((sum, inv) => sum + Number(inv.balance_due ?? inv.amount), 0);
+      const total = Number(input.total_amount);
+      const method = input.method || 'cash';
+      if (!shiftId && actorRole !== undefined) {
+        throw new NoOpenShiftError();
+      }
+      if (!(total >= 0) || total > due + 0.001) {
+        throw new PaymentError('Amount must not exceed the balance due');
+      }
+      if (method === 'cash' && !(Number(input.tendered_amount) >= total)) {
+        throw new PaymentError('Cash tendered is less than the amount being paid');
+      }
+      if (DIGITAL_METHODS.includes(method) && !input.reference_number?.trim()) {
+        throw new PaymentError('A transaction reference is required for this payment method');
+      }
+
+      let paymentNotes = input.notes || null;
+      if (method === 'waiver_grant' && actorRole !== undefined) {
+        const reason = (input.waiver_reason ?? input.notes ?? '').trim();
+        if (!reason) {
+          throw new PaymentError('A reason is required for a fee waiver');
+        }
+        const actorCanApprove = (DEFAULT_ROLE_PERMISSIONS[actorRole] ?? []).includes('billing:discount:approve');
+        if (actorCanApprove) {
+          paymentNotes = `Fee waiver approved by ${cashierName}: ${reason}`;
+        } else {
+          if (!input.supervisor_staff_id?.trim() || !input.supervisor_pin) {
+            throw new PaymentError('Supervisor Staff ID and PIN are required to approve a fee waiver');
+          }
+          const supervisor = await trx('staff')
+            .select('id', 'staff_id', 'name', 'role', 'active', 'pin_hash')
+            .where({ staff_id: input.supervisor_staff_id.trim() })
+            .first();
+          const supervisorCanApprove =
+            supervisor &&
+            supervisor.active &&
+            supervisor.pin_hash &&
+            (DEFAULT_ROLE_PERMISSIONS[supervisor.role as Role] ?? []).includes('billing:discount:approve');
+          if (!supervisorCanApprove || !(await verifyPin(input.supervisor_pin, supervisor.pin_hash))) {
+            throw new PaymentError('Invalid supervisor credentials or insufficient approval permission');
+          }
+          paymentNotes = `Fee waiver approved by ${supervisor.name} (${supervisor.staff_id}): ${reason}`;
+        }
       }
 
       let remainingPayment = Number(input.total_amount);
       const allocations: Array<{ invoice_id: string; amount: number }> = [];
 
-      for (const inv of targetInvoices) {
-        if (inv.status === 'paid') continue;
+      for (const inv of payable) {
         const currentBalance = Number(inv.balance_due ?? inv.amount);
         const toPay = Math.min(remainingPayment, currentBalance);
 
@@ -410,13 +472,13 @@ export const invoicesService = {
           status: 'completed',
           allocations: JSON.stringify(allocations),
           idempotency_key: input.idempotency_key || null,
-          notes: input.notes || null,
+          notes: paymentNotes,
         })
         .returning('*');
 
       // Update shift collections
       if (shiftId) {
-        if (input.method === 'cash') {
+        if (method === 'cash') {
           await trx('cashier_shifts')
             .where({ id: shiftId })
             .update({
@@ -424,7 +486,8 @@ export const invoicesService = {
               expected_cash_drawer: trx.raw('expected_cash_drawer + ?', [input.total_amount]),
               updated_at: trx.fn.now(),
             });
-        } else {
+        } else if (DIGITAL_METHODS.includes(method)) {
+          // Insurance claims and waivers are not money collected, so they add to neither total.
           await trx('cashier_shifts')
             .where({ id: shiftId })
             .update({
@@ -453,9 +516,9 @@ export const invoicesService = {
       {
         patient_id: inv.patient_id,
         invoice_ids: [id],
-        total_amount: Number(inv.amount),
-        tendered_amount: Number(inv.amount),
-        method: inv.payer_category === 'cbhi' ? 'insurance_receivable' : 'cash',
+        total_amount: Number(inv.balance_due ?? inv.amount),
+        tendered_amount: Number(inv.balance_due ?? inv.amount),
+        method: methodForPayer(inv.payer_category),
       },
       actorId,
       'System Cashier',

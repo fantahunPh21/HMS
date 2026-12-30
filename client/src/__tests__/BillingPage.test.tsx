@@ -116,7 +116,10 @@ describe('BillingPage', () => {
     renderWithProviders(['billing:invoice:create', 'billing:invoice:read', 'billing:invoice:pay']);
     const user = userEvent.setup();
 
-    await user.click(await screen.findByRole('button', { name: 'Collect payment' }, { timeout: 5000 }));
+    const collect = await screen.findByRole('button', { name: 'Collect payment' }, { timeout: 5000 });
+    // Without a connection, cash is taken in one click and queued.
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    await user.click(collect);
 
     expect(invoicesApi.payInvoice).not.toHaveBeenCalled();
 

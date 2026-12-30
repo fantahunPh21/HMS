@@ -3,7 +3,7 @@ import { requireAuth, requirePermission } from '../../middleware/auth.js';
 import {
   invoicesService,
   AlreadyPaidError,
-  NoOpenShiftError,
+  NoOpenShiftError, PaymentError,
   type CreateInvoiceInput,
   type RecordPaymentInput,
 } from './service.js';
@@ -122,9 +122,14 @@ invoicesRouter.post('/pay', requireAuth, requirePermission('billing:invoice:pay'
       input,
       req.user!.id,
       req.user!.staffId || req.user!.id,
+      req.user!.role,
     );
     res.status(201).json(payment);
   } catch (err) {
+    if (err instanceof PaymentError) {
+      res.status(409).json({ error: err.message });
+      return;
+    }
     if (err instanceof NoOpenShiftError) {
       res.status(400).json({ error: err.message });
       return;

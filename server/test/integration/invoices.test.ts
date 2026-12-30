@@ -162,4 +162,38 @@ describe('Invoices API', () => {
       .send({ amount: 50 });
     expect(changeAfterPaid.status).toBe(409);
   });
+
+  it('records a tender once, checks the reference and keeps insurance out of the takings', async () => {
+    const as = (r: request.Test) => r.set('Authorization', `Bearer ${cashierToken}`);
+    await as(request(app).post('/api/invoices/shifts/open')).send({ opening_float: 100 });
+    const invoice = async (amount: number) =>
+      (
+        await as(request(app).post('/api/invoices')).send({
+          patient_id: patientId,
+          line_items: [{ description: 'Fee', qty: 1, unit_price: amount }],
+        })
+      ).body;
+    const pay = (id: string, amount: number, method: string, reference_number?: string) =>
+      as(request(app).post('/api/invoices/pay')).send({
+        patient_id: patientId,
+        invoice_ids: [id],
+        total_amount: amount,
+        tendered_amount: amount,
+        method,
+        reference_number,
+      });
+    const shift = async () => (await as(request(app).get('/api/invoices/shifts/current'))).body;
+    const before = await shift();
+
+    const mobile = await invoice(50);
+    expect((await pay(mobile.id, 50, 'telebirr')).status).toBe(409);
+    const both = await Promise.all([pay(mobile.id, 50, 'telebirr', 'TB-1'), pay(mobile.id, 50, 'telebirr', 'TB-1')]);
+    expect(both.map((r) => r.status).sort()).toEqual([201, 409]);
+    const insured = await invoice(70);
+    expect((await pay(insured.id, 70, 'insurance_receivable')).status).toBe(201);
+
+    const after = await shift();
+    expect(Number(after.total_collected_digital) - Number(before.total_collected_digital)).toBe(50);
+    expect(Number(after.total_collected_cash) - Number(before.total_collected_cash)).toBe(0);
+  });
 });

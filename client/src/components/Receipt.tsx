@@ -8,7 +8,31 @@ import { StatusBadge } from './StatusBadge';
 
 const { Title, Text } = Typography;
 
-export function Receipt({ invoice, onClose }: { invoice: LocalInvoice; onClose?: () => void }) {
+export interface ReceiptPaymentInfo {
+  receipt_number?: string;
+  method?: string;
+  reference_number?: string | null;
+}
+
+const METHOD_LABELS: Record<string, string> = {
+  cash: 'Cash',
+  telebirr: 'Telebirr',
+  cbe_birr: 'CBE Birr / Bank Transfer',
+  card_pos: 'Card POS',
+  bank_transfer: 'Bank Transfer',
+  insurance_receivable: 'Insurance Claim Receivable',
+  waiver_grant: 'Fee Waiver Grant',
+};
+
+export function Receipt({
+  invoice,
+  paymentInfo,
+  onClose,
+}: {
+  invoice: LocalInvoice;
+  paymentInfo?: ReceiptPaymentInfo | null;
+  onClose?: () => void;
+}) {
   const { session } = useAuth();
   const settingsQuery = useQuery({
     queryKey: ['settings'],
@@ -65,6 +89,11 @@ export function Receipt({ invoice, onClose }: { invoice: LocalInvoice; onClose?:
       <Divider style={{ margin: '12px 0' }} />
 
       <div style={{ fontSize: '0.9rem', marginBottom: 12, lineHeight: 1.6 }}>
+        {paymentInfo?.receipt_number && (
+          <p style={{ margin: '0 0 4px' }}>
+            <strong>Receipt #:</strong> {paymentInfo.receipt_number}
+          </p>
+        )}
         <p style={{ margin: '0 0 4px' }}>
           <strong>Invoice #:</strong> {invoice.invoice_id ?? 'Pending sync'}
         </p>
@@ -74,6 +103,16 @@ export function Receipt({ invoice, onClose }: { invoice: LocalInvoice; onClose?:
         {invoice.payer_category && (
           <p style={{ margin: '0 0 4px' }}>
             <strong>Payer:</strong> <Tag color="blue">{invoice.payer_category}</Tag>
+          </p>
+        )}
+        {paymentInfo?.method && (
+          <p style={{ margin: '0 0 4px' }}>
+            <strong>Payment Method:</strong> {METHOD_LABELS[paymentInfo.method] ?? paymentInfo.method}
+          </p>
+        )}
+        {paymentInfo?.reference_number && (
+          <p style={{ margin: '0 0 4px' }}>
+            <strong>Reference #:</strong> {paymentInfo.reference_number}
           </p>
         )}
         <p style={{ margin: 0, color: '#64748b', fontSize: '0.8rem' }}>

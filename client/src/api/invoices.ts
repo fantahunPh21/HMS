@@ -73,6 +73,9 @@ export interface RecordPaymentInput {
   reference_number?: string;
   idempotency_key?: string;
   notes?: string;
+  waiver_reason?: string;
+  supervisor_staff_id?: string;
+  supervisor_pin?: string;
 }
 
 export async function getDraft(token: string, patientId: string): Promise<InvoiceDraft> {

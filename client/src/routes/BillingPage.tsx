@@ -37,7 +37,7 @@ import {
 } from '@ant-design/icons';
 import { PAYER_CATEGORIES } from '@hms/shared';
 import { useAuth } from '../auth/AuthContext';
-import { Receipt } from '../components/Receipt';
+import { Receipt, type ReceiptPaymentInfo } from '../components/Receipt';
 import {
   getDraft,
   listInvoices,
@@ -55,6 +55,7 @@ import {
 } from '../api/invoices';
 import { searchPatients, type Patient } from '../api/patients';
 import { ApiError } from '../lib/api';
+import { newId } from '../lib/offlineRegistration';
 import { db, type LocalInvoice } from '../lib/db';
 import { queueWrite } from '../lib/offlineWrite';
 
@@ -276,7 +277,13 @@ export function BillingPage() {
   const [tenderMethod, setTenderMethod] = useState<PaymentMethod>('cash');
   const [tenderAmount, setTenderAmount] = useState<number>(0);
   const [tenderRef, setTenderRef] = useState<string>('');
+  const [waiverReason, setWaiverReason] = useState('');
+  const [supervisorStaffId, setSupervisorStaffId] = useState('');
+  const [supervisorPin, setSupervisorPin] = useState('');
+  const [paymentKey, setPaymentKey] = useState('');
+  const [isPaying, setIsPaying] = useState(false);
   const [receiptData, setReceiptData] = useState<LocalInvoice | null>(null);
+  const [receiptPayment, setReceiptPayment] = useState<ReceiptPaymentInfo | null>(null);
 
   // Shift modals
   const [isShiftModalOpen, setIsShiftModalOpen] = useState(false);
@@ -301,6 +308,7 @@ export function BillingPage() {
   const canPayInvoice = permissions.includes('billing:invoice:pay');
   const canUpdateInvoice = permissions.includes('billing:invoice:update');
   const canManageShifts = permissions.includes('billing:shift:open');
+  const canApproveWaiver = permissions.includes('billing:discount:approve');
   const canOverrideClearance = permissions.includes('billing:clearance:override');
 
   // Queries
@@ -416,19 +424,61 @@ export function BillingPage() {
     queryClient.invalidateQueries({ queryKey: ['cashier', 'shift'] });
   };
 
+  const amountDue = (invoice: Invoice | LocalInvoice) =>
+    Number(('balance_due' in invoice ? invoice.balance_due : undefined) ?? invoice.amount);
+
+  // Online: the cashier chooses the tender. Offline: cash only, queued for sync.
+  const startPayment = (invoice: Invoice | LocalInvoice) => {
+    const category = invoice.payer_category?.toLowerCase();
+    const method: PaymentMethod =
+      category === 'cbhi' ? 'insurance_receivable' : category === 'feewaiver' ? 'waiver_grant' : 'cash';
+    const notYetSynced = 'sync_status' in invoice && invoice.sync_status === 'pending';
+
+    if (!navigator.onLine || notYetSynced) {
+      if (method !== 'cash') {
+        message.error('Insurance and waiver entries need a connection. Only cash can be taken offline.');
+        return;
+      }
+      void handlePay(invoice);
+      return;
+    }
+    setSelectedInvoice(invoice);
+    setTenderMethod(method);
+    setTenderAmount(amountDue(invoice));
+    setTenderRef('');
+    setWaiverReason('');
+    setSupervisorStaffId('');
+    setSupervisorPin('');
+    setPaymentKey(newId());
+    setIsPayModalOpen(true);
+  };
+
   const executePayment = async () => {
-    if (!selectedInvoice) return;
+    if (!selectedInvoice || isPaying) return;
+    setIsPaying(true);
     try {
       const payment = await recordPayment(session!.token, {
         patient_id: selectedInvoice.patient_id,
         shift_id: currentShiftQuery.data?.id,
         invoice_ids: [selectedInvoice.id],
-        total_amount: Number(selectedInvoice.amount),
-        tendered_amount: tenderAmount,
+        total_amount: amountDue(selectedInvoice),
+        tendered_amount: tenderMethod === 'cash' ? tenderAmount : amountDue(selectedInvoice),
         method: tenderMethod,
-        reference_number: tenderRef || undefined,
+        reference_number: tenderMethod === 'cash' || tenderMethod === 'waiver_grant' ? undefined : tenderRef.trim() || undefined,
+        waiver_reason: tenderMethod === 'waiver_grant' ? waiverReason.trim() : undefined,
+        supervisor_staff_id: tenderMethod === 'waiver_grant' && !canApproveWaiver ? supervisorStaffId.trim() : undefined,
+        supervisor_pin: tenderMethod === 'waiver_grant' && !canApproveWaiver ? supervisorPin : undefined,
+        // Reused if the cashier presses OK again, so one payment cannot be recorded twice.
+        idempotency_key: paymentKey,
       });
 
+      await db.invoices.update(selectedInvoice.id, { status: 'paid' });
+      setLocalInvoices(await db.invoices.toArray());
+      setReceiptPayment({
+        receipt_number: payment.receipt_number,
+        method: payment.method,
+        reference_number: payment.reference_number,
+      });
       setReceiptData({ ...selectedInvoice, status: 'paid', updated_at: payment.created_at });
 
       setIsPayModalOpen(false);
@@ -436,7 +486,15 @@ export function BillingPage() {
       queryClient.invalidateQueries({ queryKey: ['invoices'] });
       queryClient.invalidateQueries({ queryKey: ['cashier', 'shift'] });
     } catch (err) {
+      // fetch() throws TypeError when the server cannot be reached: cash is still queued.
+      if (err instanceof TypeError && tenderMethod === 'cash') {
+        setIsPayModalOpen(false);
+        await handlePay(selectedInvoice);
+        return;
+      }
       message.error((err as Error).message || 'Payment failed');
+    } finally {
+      setIsPaying(false);
     }
   };
 
@@ -617,7 +675,7 @@ export function BillingPage() {
                                   style={{ background: '#059669' }}
                                   icon={<CheckCircleOutlined />}
                                   aria-label={PAY_ACTION_LABEL[inv.payer_category || 'Cash'] || 'Collect payment'}
-                                  onClick={() => handlePay(inv)}
+                                  onClick={() => startPayment(inv)}
                                 >
                                   {PAY_ACTION_LABEL[inv.payer_category || 'Cash'] || 'Collect payment'}
                                 </Button>
@@ -750,14 +808,30 @@ export function BillingPage() {
         open={isPayModalOpen}
         onCancel={() => setIsPayModalOpen(false)}
         onOk={executePayment}
+        confirmLoading={isPaying}
+        okButtonProps={{
+          disabled:
+            !currentShiftQuery.data ||
+            (tenderMethod === 'waiver_grant' &&
+              (!waiverReason.trim() ||
+                (!canApproveWaiver && (!supervisorStaffId.trim() || !supervisorPin)))),
+        }}
       >
         {selectedInvoice && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             <div style={{ padding: '8px 12px', background: '#f8fafc', borderRadius: 6, border: '1px solid #e2e8f0' }}>
               <div>Patient: <strong>{selectedInvoice.full_name}</strong> ({selectedInvoice.mrn})</div>
               <div>Invoice: <strong>{selectedInvoice.invoice_id}</strong></div>
-              <div>Total Due: <strong style={{ color: '#059669', fontSize: '1.1rem' }}>ETB {Number(selectedInvoice.amount).toFixed(2)}</strong></div>
+              <div>Total Due: <strong style={{ color: '#059669', fontSize: '1.1rem' }}>ETB {amountDue(selectedInvoice).toFixed(2)}</strong></div>
             </div>
+
+            {!currentShiftQuery.data && (
+              <Alert
+                type="error"
+                showIcon
+                message="No open cashier shift. Open a shift before collecting payments."
+              />
+            )}
 
             <div>
               <label style={{ fontWeight: 600 }}>Payment Tender Method:</label>
@@ -789,9 +863,49 @@ export function BillingPage() {
                 <div>
                   <label style={{ fontWeight: 600 }}>Change Due:</label>
                   <div style={{ fontSize: '1.2rem', fontWeight: 700, color: '#0284c7', paddingTop: 4 }}>
-                    ETB {Math.max(0, tenderAmount - Number(selectedInvoice.amount)).toFixed(2)}
+                    ETB {Math.max(0, tenderAmount - amountDue(selectedInvoice)).toFixed(2)}
                   </div>
                 </div>
+              </div>
+            ) : tenderMethod === 'waiver_grant' ? (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <div>
+                  <label style={{ fontWeight: 600 }}>Fee Waiver Reason (required):</label>
+                  <Input.TextArea
+                    rows={2}
+                    value={waiverReason}
+                    onChange={(e) => setWaiverReason(e.target.value)}
+                    placeholder="Reason for granting fee waiver…"
+                  />
+                </div>
+                {!canApproveWaiver && (
+                  <>
+                    <Alert
+                      type="info"
+                      showIcon
+                      message="Supervisor approval is required to waive fees."
+                    />
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                      <div>
+                        <label style={{ fontWeight: 600 }}>Supervisor Staff ID:</label>
+                        <Input
+                          value={supervisorStaffId}
+                          onChange={(e) => setSupervisorStaffId(e.target.value)}
+                          placeholder="e.g. ADMIN-01"
+                        />
+                      </div>
+                      <div>
+                        <label style={{ fontWeight: 600 }}>Supervisor PIN:</label>
+                        <Input.Password
+                          value={supervisorPin}
+                          onChange={(e) => setSupervisorPin(e.target.value)}
+                          placeholder="Enter PIN"
+                          inputMode="numeric"
+                        />
+                      </div>
+                    </div>
+                  </>
+                )}
               </div>
             ) : (
               <div>
@@ -882,7 +996,11 @@ export function BillingPage() {
         >
           <Receipt
             invoice={receiptData}
-            onClose={() => setReceiptData(null)}
+            paymentInfo={receiptPayment}
+            onClose={() => {
+              setReceiptData(null);
+              setReceiptPayment(null);
+            }}
           />
         </Modal>
       )}
