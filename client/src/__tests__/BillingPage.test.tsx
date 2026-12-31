@@ -110,6 +110,7 @@ describe('BillingPage', () => {
   });
 
   it('pays an unpaid invoice locally, queues it for sync, and shows the receipt', async () => {
+    vi.mocked(invoicesApi.getCurrentShift).mockResolvedValue({ id: 'shift-1' } as never);
     vi.mocked(patientsApi.searchPatients).mockResolvedValue([]);
     vi.mocked(invoicesApi.listInvoices).mockResolvedValue([CREATED_INVOICE]);
 
@@ -117,7 +118,8 @@ describe('BillingPage', () => {
     const user = userEvent.setup();
 
     const collect = await screen.findByRole('button', { name: 'Collect payment' }, { timeout: 5000 });
-    // Without a connection, cash is taken in one click and queued.
+    // Without a connection, cash is taken in one click and queued, inside an open shift.
+    localStorage.setItem('hms.openShift.STF-1', 'shift-1');
     vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
     await user.click(collect);
 

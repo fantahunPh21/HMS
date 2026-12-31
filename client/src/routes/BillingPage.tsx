@@ -424,6 +424,24 @@ export function BillingPage() {
     queryClient.invalidateQueries({ queryKey: ['cashier', 'shift'] });
   };
 
+  // Remembered on this device so the shift rule still works after an offline reload.
+  const shiftKey = `hms.openShift.${session?.staffId}`;
+  useEffect(() => {
+    if (currentShiftQuery.data) localStorage.setItem(shiftKey, currentShiftQuery.data.id);
+    else if (currentShiftQuery.data === null) localStorage.removeItem(shiftKey);
+  }, [currentShiftQuery.data, shiftKey]);
+
+  const takeCashOffline = async (invoice: Invoice | LocalInvoice) => {
+    const hasShift =
+      currentShiftQuery.data !== null &&
+      Boolean(currentShiftQuery.data || localStorage.getItem(shiftKey));
+    if (!hasShift) {
+      message.error('Open a cashier shift before collecting cash.');
+      return;
+    }
+    await handlePay(invoice);
+  };
+
   const amountDue = (invoice: Invoice | LocalInvoice) =>
     Number(('balance_due' in invoice ? invoice.balance_due : undefined) ?? invoice.amount);
 
@@ -439,7 +457,7 @@ export function BillingPage() {
         message.error('Insurance and waiver entries need a connection. Only cash can be taken offline.');
         return;
       }
-      void handlePay(invoice);
+      void takeCashOffline(invoice);
       return;
     }
     setSelectedInvoice(invoice);
@@ -489,7 +507,7 @@ export function BillingPage() {
       // fetch() throws TypeError when the server cannot be reached: cash is still queued.
       if (err instanceof TypeError && tenderMethod === 'cash') {
         setIsPayModalOpen(false);
-        await handlePay(selectedInvoice);
+        await takeCashOffline(selectedInvoice);
         return;
       }
       message.error((err as Error).message || 'Payment failed');

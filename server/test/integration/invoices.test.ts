@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+import { db } from '../../src/db/knex.js';
 import request from 'supertest';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../../src/app.js';
@@ -195,5 +197,37 @@ describe('Invoices API', () => {
     const after = await shift();
     expect(Number(after.total_collected_digital) - Number(before.total_collected_digital)).toBe(50);
     expect(Number(after.total_collected_cash) - Number(before.total_collected_cash)).toBe(0);
+  });
+
+  it('limits supervisor PIN guesses and refuses waivers on the one-step route', async () => {
+    const [staff] = await db('staff')
+      .insert({ staff_id: `T-${randomUUID().slice(0, 8)}`, name: 'Test Cashier', role: 'Cashier', pin_hash: 'x' })
+      .returning('id');
+    const cashier = await signTestToken({ role: 'Cashier', id: staff.id });
+    const as = (r: request.Test) => r.set('Authorization', `Bearer ${cashier}`);
+    await as(request(app).post('/api/invoices/shifts/open')).send({ opening_float: 0 });
+    const invoice = (
+      await as(request(app).post('/api/invoices')).send({
+        patient_id: patientId,
+        payer_category: 'FeeWaiver',
+        line_items: [{ description: 'Fee', qty: 1, unit_price: 90 }],
+      })
+    ).body;
+
+    expect((await as(request(app).post(`/api/invoices/${invoice.id}/pay`))).status).toBe(409);
+
+    const guess = () =>
+      as(request(app).post('/api/invoices/pay')).send({
+        patient_id: patientId,
+        invoice_ids: [invoice.id],
+        total_amount: 90,
+        tendered_amount: 90,
+        method: 'waiver_grant',
+        waiver_reason: 'Test',
+        supervisor_staff_id: 'NOBODY',
+        supervisor_pin: '0000',
+      });
+    for (let i = 0; i < 10; i++) expect((await guess()).status).toBe(409);
+    expect((await guess()).status).toBe(429);
   });
 });

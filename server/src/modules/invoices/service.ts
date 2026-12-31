@@ -10,6 +10,7 @@ import type {
 } from '@hms/shared';
 import { DEFAULT_ROLE_PERMISSIONS, OPD_CONSULTATION_FEE, type Role } from '@hms/shared';
 import { verifyPin } from '../auth/pin.js';
+import { registerAttempt, clearFailedAttempts } from '../auth/pinAttempts.js';
 import { db } from '../../db/knex.js';
 import { generateNextDocumentId } from '../../db/sequences.js';
 import { recordAuditLog } from '../../middleware/auditLog.js';
@@ -93,6 +94,39 @@ function methodForPayer(payer?: string | null) {
   const category = payer?.toLowerCase();
   if (category === 'cbhi') return 'insurance_receivable' as const;
   return category === 'feewaiver' ? ('waiver_grant' as const) : ('cash' as const);
+}
+
+const canApproveWaiver = (role: Role) =>
+  (DEFAULT_ROLE_PERMISSIONS[role] ?? []).includes('billing:discount:approve');
+
+/** Returns the approving supervisor's name and ID. Guesses are limited per requesting user. */
+async function verifySupervisor(input: RecordPaymentInput, actorId: string): Promise<string> {
+  const staffId = input.supervisor_staff_id?.trim();
+  if (!staffId || !input.supervisor_pin) {
+    throw new PaymentError('Supervisor Staff ID and PIN are required to approve a fee waiver');
+  }
+  const key = `waiver:${actorId}`;
+  const retryAfter = await registerAttempt(key);
+  if (retryAfter !== null) throw new ApprovalLockedError(retryAfter);
+
+  const supervisor = await db('staff').where({ staff_id: staffId }).first();
+  const valid =
+    supervisor?.active &&
+    supervisor.pin_hash &&
+    canApproveWaiver(supervisor.role as Role) &&
+    (await verifyPin(input.supervisor_pin, supervisor.pin_hash));
+  if (!valid) {
+    console.warn(`Failed waiver approval by user ${actorId} using supervisor ID ${JSON.stringify(staffId)}`);
+    throw new PaymentError('Invalid supervisor credentials or insufficient approval permission');
+  }
+  await clearFailedAttempts(key);
+  return `${supervisor.name} (${supervisor.staff_id})`;
+}
+
+export class ApprovalLockedError extends Error {
+  constructor(readonly retryAfter: number) {
+    super(`Too many failed approvals. Try again in ${retryAfter} seconds.`);
+  }
 }
 
 /** A payment that must not be recorded: already settled, wrong amount or missing reference. */
@@ -352,6 +386,12 @@ export const invoicesService = {
     cashierName: string,
     actorRole?: Role,
   ): Promise<Payment> {
+    // Checked before the transaction: a failed guess must stay counted, not roll back.
+    const approver =
+      input.method === 'waiver_grant' && actorRole !== undefined && !canApproveWaiver(actorRole)
+        ? await verifySupervisor(input, actorId)
+        : undefined;
+
     return db.transaction(async (trx) => {
       // Money always goes to the signed-in cashier's own open shift.
       const activeShift = await trx('cashier_shifts').where({ cashier_id: actorId, status: 'open' }).first();
@@ -399,27 +439,7 @@ export const invoicesService = {
         if (!reason) {
           throw new PaymentError('A reason is required for a fee waiver');
         }
-        const actorCanApprove = (DEFAULT_ROLE_PERMISSIONS[actorRole] ?? []).includes('billing:discount:approve');
-        if (actorCanApprove) {
-          paymentNotes = `Fee waiver approved by ${cashierName}: ${reason}`;
-        } else {
-          if (!input.supervisor_staff_id?.trim() || !input.supervisor_pin) {
-            throw new PaymentError('Supervisor Staff ID and PIN are required to approve a fee waiver');
-          }
-          const supervisor = await trx('staff')
-            .select('id', 'staff_id', 'name', 'role', 'active', 'pin_hash')
-            .where({ staff_id: input.supervisor_staff_id.trim() })
-            .first();
-          const supervisorCanApprove =
-            supervisor &&
-            supervisor.active &&
-            supervisor.pin_hash &&
-            (DEFAULT_ROLE_PERMISSIONS[supervisor.role as Role] ?? []).includes('billing:discount:approve');
-          if (!supervisorCanApprove || !(await verifyPin(input.supervisor_pin, supervisor.pin_hash))) {
-            throw new PaymentError('Invalid supervisor credentials or insufficient approval permission');
-          }
-          paymentNotes = `Fee waiver approved by ${supervisor.name} (${supervisor.staff_id}): ${reason}`;
-        }
+        paymentNotes = `Fee waiver approved by ${approver ?? cashierName}: ${reason}`;
       }
 
       let remainingPayment = Number(input.total_amount);
@@ -511,6 +531,10 @@ export const invoicesService = {
     const inv = await db('invoices').where({ id }).first();
     if (!inv) return undefined;
     if (inv.status === 'paid') throw new AlreadyPaidError();
+    // This one-step route has no reason or supervisor fields, so it cannot waive.
+    if (methodForPayer(inv.payer_category) === 'waiver_grant') {
+      throw new PaymentError('Fee waivers need supervisor approval: use the payment dialog');
+    }
 
     await this.recordPayment(
       {

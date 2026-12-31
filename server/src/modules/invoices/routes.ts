@@ -3,7 +3,9 @@ import { requireAuth, requirePermission } from '../../middleware/auth.js';
 import {
   invoicesService,
   AlreadyPaidError,
-  NoOpenShiftError, PaymentError,
+  NoOpenShiftError,
+  PaymentError,
+  ApprovalLockedError,
   type CreateInvoiceInput,
   type RecordPaymentInput,
 } from './service.js';
@@ -126,6 +128,10 @@ invoicesRouter.post('/pay', requireAuth, requirePermission('billing:invoice:pay'
     );
     res.status(201).json(payment);
   } catch (err) {
+    if (err instanceof ApprovalLockedError) {
+      res.set('Retry-After', String(err.retryAfter)).status(429).json({ error: err.message });
+      return;
+    }
     if (err instanceof PaymentError) {
       res.status(409).json({ error: err.message });
       return;
@@ -184,7 +190,7 @@ invoicesRouter.post('/:id/pay', requireAuth, requirePermission('billing:invoice:
     }
     res.json(invoice);
   } catch (err) {
-    if (err instanceof AlreadyPaidError) {
+    if (err instanceof AlreadyPaidError || err instanceof PaymentError) {
       res.status(409).json({ error: err.message });
       return;
     }

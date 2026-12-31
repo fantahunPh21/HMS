@@ -1,6 +1,6 @@
 import { Router, type Request } from 'express';
 import { requireAuth } from '../../middleware/auth.js';
-import { db } from '../../db/knex.js';
+import { registerAttempt, clearFailedAttempts } from './pinAttempts.js';
 import { authService, TokenReplayAttackError } from './service.js';
 
 export const authRouter = Router();
@@ -8,35 +8,10 @@ export const authRouter = Router();
 const REFRESH_COOKIE_NAME = 'hms_refresh_token';
 const REFRESH_COOKIE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 
-const FAILED_WINDOW_MS = 5 * 60 * 1000;
-const MAX_FAILED_ATTEMPTS = 10;
 
 function rateLimitKey(req: { socket?: { remoteAddress?: string } }, staffId: string): string {
   const ip = req.socket?.remoteAddress ?? 'unknown';
   return `${ip}:${staffId}`;
-}
-
-/**
- * Counts the attempt before the PIN is checked, in one statement, so parallel guesses
- * cannot slip past. Returns seconds to wait once the limit is exceeded.
- */
-async function registerAttempt(key: string): Promise<number | null> {
-  const { rows } = await db.raw(
-    `insert into pin_attempts (key, count, reset_at)
-     values (?, 1, now() + ? * interval '1 millisecond')
-     on conflict (key) do update set
-       count = case when pin_attempts.reset_at < now() then 1 else pin_attempts.count + 1 end,
-       reset_at = case when pin_attempts.reset_at < now() then excluded.reset_at else pin_attempts.reset_at end
-     returning count, reset_at`,
-    [key, FAILED_WINDOW_MS],
-  );
-  const { count, reset_at: resetAt } = rows[0] as { count: number; reset_at: Date };
-  if (count <= MAX_FAILED_ATTEMPTS) return null;
-  return Math.max(1, Math.ceil((new Date(resetAt).getTime() - Date.now()) / 1000));
-}
-
-async function clearFailedAttempts(key: string): Promise<void> {
-  await db('pin_attempts').where({ key }).delete();
 }
 
 function extractMetadata(req: Request) {
