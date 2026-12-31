@@ -6,11 +6,13 @@ import { login } from '../api/auth';
 import { ApiError } from '../lib/api';
 import { useI18n } from '../i18n/I18nContext';
 import { useAuth } from './AuthContext';
+import { getDefaultRouteForPermissions } from './navigation';
+import { DEFAULT_ROLE_PERMISSIONS } from '@hms/shared';
 
 const { Title, Text } = Typography;
 
 export function LoginPage() {
-  const { session, login: setSession } = useAuth();
+  const { session, permissions, login: setSession } = useAuth();
   const { t } = useI18n();
   const navigate = useNavigate();
   const [staffId, setStaffId] = useState('');
@@ -33,7 +35,7 @@ export function LoginPage() {
           </Text>
           <Button
             type="primary"
-            onClick={() => navigate('/dashboard')}
+            onClick={() => navigate(getDefaultRouteForPermissions(permissions))}
             style={{ marginTop: 16 }}
             block
           >
@@ -51,7 +53,8 @@ export function LoginPage() {
     try {
       const newSession = await login(staffId, pin);
       setSession(newSession);
-      navigate('/registration');
+      const rolePerms = DEFAULT_ROLE_PERMISSIONS[newSession.role] ?? [];
+      navigate(getDefaultRouteForPermissions(rolePerms));
     } catch (err) {
       setError(err instanceof ApiError ? err.message : t('auth.loginFailed'));
     } finally {

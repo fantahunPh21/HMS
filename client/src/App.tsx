@@ -29,6 +29,7 @@ import { useAuth } from './auth/AuthContext';
 import { LoginPage } from './auth/LoginPage';
 import { PinSwitch } from './auth/PinSwitch';
 import { RequireAuth } from './auth/RequireAuth';
+import { canAccessRoute, ROUTE_ACCESS } from './auth/navigation';
 import { SyncStatusIndicator } from './components/SyncStatusIndicator';
 import { useOfflineSync } from './lib/useOfflineSync';
 import { getSettings } from './api/settings';
@@ -237,7 +238,9 @@ function AppShell() {
     ...(permissions.includes('settings:write')
       ? [{ to: '/settings', labelKey: 'nav.settings' as TranslationKey, icon: <SettingOutlined /> }]
       : []),
-  ];
+  ].filter((item) => canAccessRoute(item.to, permissions));
+
+  const permsFor = (path: string) => ROUTE_ACCESS.find((r) => r.path === path)?.requiredAny;
 
   return (
     <ConfigProvider
@@ -311,7 +314,7 @@ function AppShell() {
             <Route
               path="/dashboard"
               element={
-                <RequireAuth>
+                <RequireAuth requiredPermissions={permsFor('/dashboard')}>
                   <AnalyticsDashboardPage />
                 </RequireAuth>
               }
@@ -319,7 +322,7 @@ function AppShell() {
             <Route
               path="/registration"
               element={
-                <RequireAuth>
+                <RequireAuth requiredPermissions={permsFor('/registration')}>
                   <RegistrationPage />
                 </RequireAuth>
               }
@@ -327,7 +330,7 @@ function AppShell() {
             <Route
               path="/opd"
               element={
-                <RequireAuth>
+                <RequireAuth requiredPermissions={permsFor('/opd')}>
                   <OpdPage />
                 </RequireAuth>
               }
@@ -335,7 +338,7 @@ function AppShell() {
             <Route
               path="/ipd"
               element={
-                <RequireAuth>
+                <RequireAuth requiredPermissions={permsFor('/ipd')}>
                   <IpdPage />
                 </RequireAuth>
               }
@@ -343,7 +346,7 @@ function AppShell() {
             <Route
               path="/lab"
               element={
-                <RequireAuth>
+                <RequireAuth requiredPermissions={permsFor('/lab')}>
                   <LabPage />
                 </RequireAuth>
               }
@@ -351,7 +354,7 @@ function AppShell() {
             <Route
               path="/pharmacy"
               element={
-                <RequireAuth>
+                <RequireAuth requiredPermissions={permsFor('/pharmacy')}>
                   <PharmacyPage />
                 </RequireAuth>
               }
@@ -359,7 +362,7 @@ function AppShell() {
             <Route
               path="/referrals"
               element={
-                <RequireAuth>
+                <RequireAuth requiredPermissions={permsFor('/referrals')}>
                   <ReferralsPage />
                 </RequireAuth>
               }
@@ -367,7 +370,7 @@ function AppShell() {
             <Route
               path="/emr"
               element={
-                <RequireAuth>
+                <RequireAuth requiredPermissions={permsFor('/emr')}>
                   <EmrPage />
                 </RequireAuth>
               }
@@ -375,7 +378,7 @@ function AppShell() {
             <Route
               path="/billing"
               element={
-                <RequireAuth>
+                <RequireAuth requiredPermissions={permsFor('/billing')}>
                   <BillingPage />
                 </RequireAuth>
               }
@@ -383,7 +386,7 @@ function AppShell() {
             <Route
               path="/reports"
               element={
-                <RequireAuth>
+                <RequireAuth requiredPermissions={permsFor('/reports')}>
                   <ReportsPage />
                 </RequireAuth>
               }
@@ -391,7 +394,7 @@ function AppShell() {
             <Route
               path="/settings"
               element={
-                <RequireAuth>
+                <RequireAuth requiredPermissions={permsFor('/settings')}>
                   <SettingsPage />
                 </RequireAuth>
               }

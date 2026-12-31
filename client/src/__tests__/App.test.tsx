@@ -3,6 +3,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { BrowserRouter } from 'react-router-dom';
+import { DEFAULT_ROLE_PERMISSIONS } from '@hms/shared';
 import { App } from '../App';
 import { AuthContext, type AuthSession } from '../auth/AuthContext';
 import * as authApi from '../api/auth';
@@ -49,7 +50,7 @@ describe('App', () => {
   });
 
   it('shows the nav menu once signed in', async () => {
-    renderApp(NURSE_SESSION);
+    renderApp(NURSE_SESSION, { permissions: [...DEFAULT_ROLE_PERMISSIONS.Admin] });
     const user = userEvent.setup();
 
     expect(screen.getByRole('link', { name: 'Dashboard' })).toBeInTheDocument();
@@ -61,6 +62,28 @@ describe('App', () => {
     await user.click(screen.getByRole('button', { name: 'User menu' }));
     expect(await screen.findByText('Sign out')).toBeInTheDocument();
     expect(screen.getByText('Edit profile')).toBeInTheDocument();
+  });
+
+  it('shows only Pharmacy and EMR nav links for a Pharmacist', () => {
+    const pharmSession: AuthSession = {
+      token: 'pharm-token',
+      staffId: 'PHARM-01',
+      name: 'Kaleb Yohannes (Pharmacist)',
+      role: 'Pharmacist',
+    };
+    renderApp(pharmSession, { permissions: [...DEFAULT_ROLE_PERMISSIONS.Pharmacist] });
+
+    expect(screen.getByRole('link', { name: 'Pharmacy' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'EMR' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Dashboard' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Registration' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'OPD' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'IPD' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Lab' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Referrals' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Billing' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Reports' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Settings' })).not.toBeInTheDocument();
   });
 
   it('switches the active user via the PIN quick-switch modal without a full re-login', async () => {
